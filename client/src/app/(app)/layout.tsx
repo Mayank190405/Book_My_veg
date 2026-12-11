@@ -114,13 +114,19 @@ export default function AppLayout({
                 };
 
                 const findNearestStore = (lat: number, lng: number) => {
-                    const eligible = (storesRes || [])
+                    const eligible = webStores
                         .filter((s: any) => s.latitude && s.longitude)
                         .map((s: any) => ({
                             ...s,
                             dist: calculateDistance(lat, lng, Number(s.latitude), Number(s.longitude))
                         }))
-                        .sort((a: any, b: any) => a.dist - b.dist);
+                        .sort((a: any, b: any) => {
+                            // Prefer open stores first, then closest distance
+                            const aOpen = a.isOpen !== false ? 0 : 1;
+                            const bOpen = b.isOpen !== false ? 0 : 1;
+                            if (aOpen !== bOpen) return aOpen - bOpen;
+                            return a.dist - b.dist;
+                        });
 
                     return eligible.length > 0 ? eligible[0] : { ...defaultStore, dist: 0 };
                 };

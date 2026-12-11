@@ -404,15 +404,17 @@ export default function LocationSelector({ isCompact, variant = "default" }: Loc
             const apiUrl = getBaseURL();
             const storesRes = await (await fetch(`${apiUrl}/locations`)).json();
 
-            // Filter stores that are enabled to sell on website
+            // Filter stores that are enabled to sell on website (prefer open stores first)
             const webStores = Array.isArray(storesRes)
                 ? storesRes.filter((s: any) => s.isWebsiteEnabled !== false)
                 : [];
+            const openWebStores = webStores.filter((s: any) => s.isOpen !== false);
+            const candidateStores = openWebStores.length > 0 ? openWebStores : webStores;
 
             let nearestStore = null;
-            if (webStores && webStores.length > 0) {
+            if (candidateStores && candidateStores.length > 0) {
                 let minDistance = Infinity;
-                webStores.forEach((store: any) => {
+                candidateStores.forEach((store: any) => {
                     if (store.latitude && store.longitude) {
                         const dist = calculateDistance(lat, lng, store.latitude, store.longitude);
                         if (dist < minDistance) {
@@ -421,7 +423,7 @@ export default function LocationSelector({ isCompact, variant = "default" }: Loc
                         }
                     }
                 });
-                if (!nearestStore) nearestStore = webStores[0];
+                if (!nearestStore) nearestStore = candidateStores[0];
             }
 
             if (nearestStore) {

@@ -52,9 +52,9 @@ export default function AccountPage() {
                 const lat = latitude;
                 const lng = longitude;
 
-                // Filter to stores within delivery radius
+                // Filter to website-enabled stores within delivery radius
                 const eligible = stores
-                    .filter((s: StoreOption) => s.latitude && s.longitude)
+                    .filter((s: any) => s.isWebsiteEnabled !== false && s.latitude && s.longitude)
                     .map((s: StoreOption) => ({ ...s, dist: calculateDistance(lat, lng, s.latitude, s.longitude) }))
                     .filter((s: StoreOption) => !s.deliveryRadius || s.dist <= s.deliveryRadius)
                     .sort((a: StoreOption, b: StoreOption) => a.dist - b.dist);
