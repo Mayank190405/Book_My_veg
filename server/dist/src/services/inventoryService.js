@@ -127,15 +127,9 @@ class InventoryService {
                     createdBy: params.staffId || "SYSTEM"
                 }
             });
-            // Automated Website Sync if dropping to 0 or rising above 0 globally
-            const globalInventory = yield db.inventory.aggregate({
-                where: { productId: params.productId },
-                _sum: { currentStock: true }
-            });
-            const totalStock = new client_1.Prisma.Decimal(globalInventory._sum.currentStock || 0);
             yield db.product.update({
                 where: { id: params.productId },
-                data: { isWebsitePublished: totalStock.gt(0), version: { increment: 1 } }
+                data: { version: { increment: 1 } }
             });
             return { currentStock: newStock };
         });

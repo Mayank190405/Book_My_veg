@@ -68,7 +68,7 @@ const getProducts = (req, res) => __awaiter(void 0, void 0, void 0, function* ()
             return res.json(JSON.parse(cachedData));
         // Scope inventory to a specific store when locationId provided
         const inventoryFilter = locId ? { where: { locationId: locId } } : true;
-        const where = { isActive: true };
+        const where = { isActive: true, isWebsitePublished: true };
         if (categoryId)
             where.categoryId = categoryId;
         let products = [];
@@ -81,7 +81,7 @@ const getProducts = (req, res) => __awaiter(void 0, void 0, void 0, function* ()
             const productIds = searchResults.hits.map((h) => h.id);
             // Re-fetch full details from Prisma for the search results
             products = yield prisma_1.default.product.findMany({
-                where: { id: { in: productIds } },
+                where: { id: { in: productIds }, isActive: true, isWebsitePublished: true },
                 include: {
                     category: { select: { name: true, slug: true } },
                     variants: {
@@ -437,9 +437,9 @@ const getTrendingProducts = (req, res) => __awaiter(void 0, void 0, void 0, func
             locationsWithDistance.forEach(loc => {
                 distanceMap.set(loc.id, loc.distance);
             });
-            // 2. Fetch active products with inventory and pricing details
+            // 2. Fetch active website-published products with inventory and pricing details
             const products = yield prisma_1.default.product.findMany({
-                where: { isActive: true },
+                where: { isActive: true, isWebsitePublished: true },
                 include: {
                     category: { select: { name: true } },
                     variants: {
@@ -508,7 +508,7 @@ const getTrendingProducts = (req, res) => __awaiter(void 0, void 0, void 0, func
         if (cachedData)
             return res.json(JSON.parse(cachedData));
         const products = yield prisma_1.default.product.findMany({
-            where: { isActive: true },
+            where: { isActive: true, isWebsitePublished: true },
             skip,
             take: limitNum,
             orderBy: { createdAt: 'desc' },
@@ -537,7 +537,7 @@ exports.getTrendingProducts = getTrendingProducts;
 const getFlashDeals = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
         const products = yield prisma_1.default.product.findMany({
-            where: { isActive: true },
+            where: { isActive: true, isWebsitePublished: true },
             take: 10,
             include: {
                 variants: {
@@ -564,7 +564,7 @@ const getSimilarProducts = (req, res) => __awaiter(void 0, void 0, void 0, funct
         if (!product)
             return res.status(404).json({ message: "Product not found" });
         const products = yield prisma_1.default.product.findMany({
-            where: { categoryId: product.categoryId, id: { not: product.id }, isActive: true },
+            where: { categoryId: product.categoryId, id: { not: product.id }, isActive: true, isWebsitePublished: true },
             take: 6,
             include: {
                 variants: {

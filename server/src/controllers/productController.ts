@@ -43,7 +43,7 @@ export const getProducts = async (req: Request, res: Response) => {
         // Scope inventory to a specific store when locationId provided
         const inventoryFilter: any = locId ? { where: { locationId: locId } } : true;
 
-        const where: any = { isActive: true };
+        const where: any = { isActive: true, isWebsitePublished: true };
         if (categoryId) where.categoryId = categoryId;
         
         let products: any[] = [];
@@ -58,7 +58,7 @@ export const getProducts = async (req: Request, res: Response) => {
             
             // Re-fetch full details from Prisma for the search results
             products = await prisma.product.findMany({
-                where: { id: { in: productIds } },
+                where: { id: { in: productIds }, isActive: true, isWebsitePublished: true },
                 include: {
                     category: { select: { name: true, slug: true } },
                     variants: { 
@@ -445,9 +445,9 @@ export const getTrendingProducts = async (req: Request, res: Response) => {
                 distanceMap.set(loc.id, loc.distance);
             });
 
-            // 2. Fetch active products with inventory and pricing details
+            // 2. Fetch active website-published products with inventory and pricing details
             const products = await prisma.product.findMany({
-                where: { isActive: true },
+                where: { isActive: true, isWebsitePublished: true },
                 include: {
                     category: { select: { name: true } },
                     variants: { 
@@ -520,7 +520,7 @@ export const getTrendingProducts = async (req: Request, res: Response) => {
         if (cachedData) return res.json(JSON.parse(cachedData));
 
         const products = await prisma.product.findMany({
-            where: { isActive: true },
+            where: { isActive: true, isWebsitePublished: true },
             skip,
             take: limitNum,
             orderBy: { createdAt: 'desc' },
@@ -550,7 +550,7 @@ export const getTrendingProducts = async (req: Request, res: Response) => {
 export const getFlashDeals = async (req: Request, res: Response) => {
     try {
         const products = await prisma.product.findMany({
-            where: { isActive: true },
+            where: { isActive: true, isWebsitePublished: true },
             take: 10,
             include: {
                 variants: { 
@@ -576,7 +576,7 @@ export const getSimilarProducts = async (req: Request, res: Response) => {
         if (!product) return res.status(404).json({ message: "Product not found" });
 
         const products = await prisma.product.findMany({
-            where: { categoryId: product.categoryId, id: { not: product.id }, isActive: true },
+            where: { categoryId: product.categoryId, id: { not: product.id }, isActive: true, isWebsitePublished: true },
             take: 6,
             include: {
                 variants: { 
