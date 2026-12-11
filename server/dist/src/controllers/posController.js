@@ -51,6 +51,8 @@ const searchCustomer = (req, res, next) => __awaiter(void 0, void 0, void 0, fun
                 name: true,
                 phone: true,
                 email: true,
+                customerTier: true,
+                averageOrderValue: true,
                 addresses: {
                     where: { isDefault: true },
                     take: 1,
@@ -65,6 +67,8 @@ const searchCustomer = (req, res, next) => __awaiter(void 0, void 0, void 0, fun
                 name: c.name || "Customer",
                 phone: c.phone,
                 email: c.email || "",
+                customerTier: c.customerTier || "REGULAR",
+                averageOrderValue: Number(c.averageOrderValue || 0),
                 profileAddress: "",
                 accountBalance: Number(c.accountBalance || 0),
                 totalDue: Number(c.totalDue || 0),
@@ -658,6 +662,12 @@ const processPOSOrder = (req, res, next) => __awaiter(void 0, void 0, void 0, fu
             }
             return order;
         }));
+        if (customerId) {
+            const { recalculateCustomerTier } = require("../services/customerTierService");
+            recalculateCustomerTier(customerId).catch((err) => {
+                console.error("[POS] Failed to update customer tier:", err);
+            });
+        }
         // ─── SETTLE OLD DUES ────────────────────────────────────────────────
         let settledFromOld = 0;
         if (duePaymentAmount > 0 && paymentMethod !== "CREDIT" && customerId) {

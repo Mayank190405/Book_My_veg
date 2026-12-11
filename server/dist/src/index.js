@@ -197,6 +197,14 @@ server.listen(PORT, () => __awaiter(void 0, void 0, void 0, function* () {
     catch (e) {
         logger_1.default.warn("Order table column sync warning: " + e.message);
     }
+    // Ensure & backfill customer tiers (Premium/Silver/Golden/Diamond) for all past customers
+    try {
+        const { ensureAndBackfillCustomerTiers } = require("./services/customerTierService");
+        yield ensureAndBackfillCustomerTiers();
+    }
+    catch (e) {
+        logger_1.default.warn("Customer tier sync warning: " + e.message);
+    }
     // Start background metrics flush daemon
     (0, metricsFlushWorker_1.startMetricsFlushWorker)();
     // Start background 6-hour Easebuzz transaction sync cron

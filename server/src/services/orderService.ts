@@ -6,6 +6,7 @@ import { SlotFullError } from "../utils/errors";
 import { InventoryService } from "./inventoryService";
 import { couponService } from "./couponService";
 import { scheduleOrderAutoCancel } from "../queues/autoCancelQueue";
+import { recalculateCustomerTier } from "./customerTierService";
 import { generateOrderId } from "../utils/idGenerator";
 import { getPaymentEligibility } from "./paymentEligibilityService";
 
@@ -276,6 +277,10 @@ export const orderService = {
             }
         }
 
+        recalculateCustomerTier(data.userId).catch((err) => {
+            console.error("[OrderService] Failed to update customer tier:", err);
+        });
+
         return order;
     },
 
@@ -284,6 +289,7 @@ export const orderService = {
      */
     async cancelOrder(orderId: string, userId: string, _isAdmin: boolean, remark: string) {
         let targetUser: { name: string | null; phone: string } | null = null;
+        let orderUserId = "";
 
         await withTransactionRetry(async (tx) => {
             const order = await tx.order.findUnique({
@@ -293,6 +299,7 @@ export const orderService = {
 
             if (!order) throw new Error("Order not found");
             targetUser = order.user;
+            orderUserId = order.userId;
 
             await InventoryService.restoreStock({
                 items: order.items.map((i: any) => ({
@@ -338,6 +345,11 @@ export const orderService = {
             }
         } catch (err: any) {
             console.error("[OrderService] Failed to dispatch WhatsApp cancellation:", err.message);
+        }
+        if (orderUserId) {
+            recalculateCustomerTier(orderUserId).catch((err) => {
+                console.error("[OrderService] Failed to update customer tier on cancel:", err);
+            });
         }
     }
 };

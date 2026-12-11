@@ -28,6 +28,16 @@ class NotificationRepository {
         return NotificationRepository.instance;
     }
     /**
+     * Resolves a valid User.id for AuditLog.staffId FK, returning null for
+     * virtual store sessions (STORE_*), SYSTEM, or API_KEY_* actors.
+     */
+    sanitizeStaffId(actorId) {
+        if (!actorId || actorId === "SYSTEM" || actorId.startsWith("STORE_") || actorId.startsWith("API_KEY_")) {
+            return null;
+        }
+        return actorId;
+    }
+    /**
      * Records an outbound notification attempt and provider outcome in AuditLog.
      */
     recordDispatch(request, result) {
@@ -39,9 +49,10 @@ class NotificationRepository {
                         entityType: request.recipientId ? "USER" : (request.referenceId ? "ORDER" : "SYSTEM"),
                         entityId: request.recipientId || request.referenceId || request.recipientPhone,
                         action: request.notificationType === "PAYMENT_REMINDER" ? "WHATSAPP_DUE_REMINDER" : "NOTIFICATION_DISPATCH",
-                        staffId: request.actorId || null,
+                        staffId: this.sanitizeStaffId(request.actorId),
                         locationId: request.locationId || null,
                         newValue: {
+                            actorId: request.actorId || null,
                             notificationType: request.notificationType,
                             channel: request.channel,
                             recipientPhone: request.recipientPhone,
@@ -184,8 +195,9 @@ class NotificationRepository {
                             entityType: "USER",
                             entityId: customerId,
                             action: "WHATSAPP_DUE_REMINDER_CLAIM",
-                            staffId: options.actorId || null,
+                            staffId: this.sanitizeStaffId(options.actorId),
                             newValue: {
+                                actorId: options.actorId || null,
                                 status: "CLAIMED",
                                 trigger: options.trigger || "MANUAL_REMINDER",
                                 totalDue: options.totalDue,
@@ -220,9 +232,10 @@ class NotificationRepository {
                             entityType: "USER",
                             entityId: customerId,
                             action: "WHATSAPP_DUE_REMINDER",
-                            staffId: result.actorId || null,
+                            staffId: this.sanitizeStaffId(result.actorId),
                             locationId: result.locationId || null,
                             newValue: {
+                                actorId: result.actorId || null,
                                 status: "ACCEPTED",
                                 providerStatus: result.providerStatus || "ACCEPTED_BY_PROVIDER",
                                 providerMessageId: result.providerMessageId || null,

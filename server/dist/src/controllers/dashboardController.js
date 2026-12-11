@@ -35,10 +35,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getDailyProductReport = exports.triggerFinancialReconciliation = exports.getCustomerDetailedReport = exports.getCustomerSalesAndDueReports = exports.closeShift = exports.getSalesReports = exports.openShift = exports.getDashboardStats = void 0;
+exports.getMbgContactSyncStatus = exports.syncCustomerTiersToMbg = exports.recalculateAllCustomerTiers = exports.getDailyProductReport = exports.triggerFinancialReconciliation = exports.getCustomerDetailedReport = exports.getCustomerSalesAndDueReports = exports.closeShift = exports.getSalesReports = exports.openShift = exports.getDashboardStats = void 0;
 const prisma_1 = __importDefault(require("../config/prisma"));
 const client_1 = require("@prisma/client");
 const dueCalculationService_1 = require("../services/dueCalculationService");
+const customerTierService_1 = require("../services/customerTierService");
+const mbgContactSyncService_1 = require("../services/mbgContactSyncService");
 /**
  * Global Admin & Regional Hub Intelligence
  */
@@ -336,52 +338,115 @@ const getSalesReports = (req, res, next) => __awaiter(void 0, void 0, void 0, fu
         else if (paymentStatus) {
             where.paymentStatus = paymentStatus;
         }
-        const orders = yield prisma_1.default.order.findMany({
-            where,
-            orderBy: { createdAt: "desc" },
-            include: {
-                location: { select: { name: true } },
-                user: { select: { name: true, phone: true } },
-                payments: true,
-                items: {
-                    include: {
-                        product: {
-                            select: {
-                                name: true,
-                                inventory: true
+        const summaryOnly = req.query.summaryOnly === "true";
+        const includeItems = req.query.includeItems === "true";
+        const limitParam = req.query.limit ? Number(req.query.limit) : undefined;
+        const take = limitParam && Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 10000) : undefined;
+        const orderSelect = {
+            id: true,
+            createdAt: true,
+            status: true,
+            channel: true,
+            totalAmount: true,
+            discountAmount: true,
+            isCredit: true,
+            isPaid: true,
+            paymentStatus: true,
+            location: { select: { name: true } },
+            user: { select: { name: true, phone: true } },
+            payments: {
+                select: {
+                    method: true,
+                    status: true,
+                    amount: true,
+                    denominations: true
+                }
+            }
+        };
+        if (includeItems) {
+            orderSelect.items = {
+                select: {
+                    productId: true,
+                    quantity: true,
+                    sellingPrice: true,
+                    product: {
+                        select: {
+                            name: true,
+                            inventory: {
+                                select: {
+                                    locationId: true,
+                                    currentStock: true
+                                }
                             }
                         }
                     }
                 }
-            }
-        });
-        // Calculate Aggregates for the filtered set
-        const summary = orders.reduce((acc, order) => {
-            acc.totalOrders += 1;
-            acc.totalRevenue += Number(order.totalAmount);
-            // Channel breakdown
-            acc.byChannel[order.channel] = (acc.byChannel[order.channel] || 0) + Number(order.totalAmount);
-            // Payment method breakdown (only successful payments)
-            const successfulPayments = order.payments.filter(p => p.status === "SUCCESS");
-            successfulPayments.forEach(p => {
-                acc.byMethod[p.method] = (acc.byMethod[p.method] || 0) + Number(p.amount);
-            });
-            // Calculate outstanding due accurately: if order isCredit is true OR isPaid is false (not fully paid)
-            if (order.isCredit || !order.isPaid) {
-                const paidAmount = successfulPayments.reduce((sum, p) => sum + Number(p.amount), 0);
-                const remainingDue = Number(order.totalAmount) - paidAmount;
-                if (remainingDue > 0) {
-                    acc.totalDue += remainingDue;
+            };
+        }
+        // Compute aggregates directly in PostgreSQL + fetch lightweight orders in parallel
+        const [channelGroups, paymentGroups, dueOrders, orders] = yield Promise.all([
+            prisma_1.default.order.groupBy({
+                by: ["channel"],
+                where,
+                _count: { _all: true },
+                _sum: { totalAmount: true }
+            }),
+            prisma_1.default.payment.groupBy({
+                by: ["method"],
+                where: {
+                    status: "SUCCESS",
+                    order: where
+                },
+                _sum: { amount: true }
+            }),
+            prisma_1.default.order.findMany({
+                where: {
+                    AND: [
+                        where,
+                        { OR: [{ isCredit: true }, { isPaid: false }] }
+                    ]
+                },
+                select: {
+                    totalAmount: true,
+                    payments: {
+                        where: { status: "SUCCESS" },
+                        select: { amount: true }
+                    }
                 }
+            }),
+            summaryOnly
+                ? Promise.resolve([])
+                : prisma_1.default.order.findMany(Object.assign(Object.assign({ where, orderBy: { createdAt: "desc" } }, (take ? { take } : {})), { select: orderSelect }))
+        ]);
+        const byChannel = {};
+        let totalOrders = 0;
+        let totalRevenue = 0;
+        for (const group of channelGroups) {
+            const count = group._count._all;
+            const amount = Number(group._sum.totalAmount || 0);
+            totalOrders += count;
+            totalRevenue += amount;
+            byChannel[group.channel] = amount;
+        }
+        const byMethod = {};
+        for (const group of paymentGroups) {
+            byMethod[group.method] = Number(group._sum.amount || 0);
+        }
+        let totalDue = 0;
+        for (const order of dueOrders) {
+            const paidAmount = order.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+            const remainingDue = Number(order.totalAmount) - paidAmount;
+            if (remainingDue > 0) {
+                totalDue += remainingDue;
             }
-            return acc;
-        }, {
-            totalOrders: 0,
-            totalRevenue: 0,
-            totalDue: 0,
-            byChannel: {},
-            byMethod: {}
-        });
+        }
+        const summary = {
+            totalOrders,
+            totalRevenue,
+            totalDue,
+            byChannel,
+            byMethod
+        };
         res.json({
             summary,
             orders
@@ -453,7 +518,7 @@ const getCustomerSalesAndDueReports = (req, res, next) => __awaiter(void 0, void
     const userLocationId = (_b = req.user) === null || _b === void 0 ? void 0 : _b.locationId;
     const isGlobal = role === "ADMIN" || role === "SUPER_ADMIN";
     try {
-        const { locationId, startDate, endDate, search, channel, dueFilter = "ALL", page = "1", limit = "10", sortBy = "totalDue", sortOrder = "desc" } = req.query;
+        const { locationId, startDate, endDate, search, channel, tier = "ALL", dueFilter = "ALL", page = "1", limit = "10", sortBy = "totalDue", sortOrder = "desc" } = req.query;
         const pageNum = parseInt(page) || 1;
         const limitNum = parseInt(limit) || 10;
         const searchStr = search ? String(search) : undefined;
@@ -490,6 +555,8 @@ const getCustomerSalesAndDueReports = (req, res, next) => __awaiter(void 0, void
                 name: true,
                 phone: true,
                 email: true,
+                customerTier: true,
+                averageOrderValue: true,
                 createdAt: true,
                 orders: {
                     where: {
@@ -559,12 +626,22 @@ const getCustomerSalesAndDueReports = (req, res, next) => __awaiter(void 0, void
                 : null;
             // Get store locations user has shopped at
             const storesList = Array.from(new Set(allOrders.map(o => { var _a; return (_a = o.location) === null || _a === void 0 ? void 0 : _a.name; }).filter(Boolean)));
+            const lifetimeOrderCount = allOrders.length;
+            const lifetimeTotalSpend = allOrders.reduce((sum, o) => sum + Number(o.totalAmount), 0);
+            const computedAvg = lifetimeOrderCount > 0
+                ? Math.round((lifetimeTotalSpend / lifetimeOrderCount) * 100) / 100
+                : Number(user.averageOrderValue || 0);
+            const customerTier = lifetimeOrderCount > 0
+                ? (0, customerTierService_1.calculateCustomerTier)(computedAvg)
+                : (user.customerTier || "REGULAR");
             return {
                 id: user.id,
                 name: user.name || "Walk-in Guest",
                 phone: user.phone,
                 email: user.email || "N/A",
                 createdAt: user.createdAt,
+                customerTier,
+                averageOrderValue: computedAvg,
                 orderCount,
                 totalSpend,
                 totalPaid,
@@ -584,6 +661,16 @@ const getCustomerSalesAndDueReports = (req, res, next) => __awaiter(void 0, void
         }
         else if (dueFilterStr === "NO_DUE") {
             filteredReports = filteredReports.filter(c => c.totalDue === 0);
+        }
+        // Compute tier breakdown before applying tier filter so filter pills show live counts
+        const tierBreakdown = filteredReports.reduce((acc, c) => {
+            const t = c.customerTier || "REGULAR";
+            acc[t] = (acc[t] || 0) + 1;
+            return acc;
+        }, { DIAMOND: 0, GOLDEN: 0, SILVER: 0, PREMIUM: 0, REGULAR: 0 });
+        const tierStr = String(tier || "ALL").toUpperCase();
+        if (tierStr !== "ALL") {
+            filteredReports = filteredReports.filter(c => c.customerTier === tierStr);
         }
         // Apply Sorting
         filteredReports.sort((a, b) => {
@@ -622,7 +709,8 @@ const getCustomerSalesAndDueReports = (req, res, next) => __awaiter(void 0, void
             totalPaid: 0,
             totalDue: 0,
             customerCount: filteredReports.length,
-            customersWithDue: 0
+            customersWithDue: 0,
+            tierBreakdown
         });
         // Paginate
         const totalCustomers = filteredReports.length;
@@ -957,3 +1045,48 @@ const getDailyProductReport = (req, res, next) => __awaiter(void 0, void 0, void
     }
 });
 exports.getDailyProductReport = getDailyProductReport;
+const recalculateAllCustomerTiers = (_req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        yield (0, customerTierService_1.ensureAndBackfillCustomerTiers)();
+        const counts = yield prisma_1.default.user.groupBy({
+            by: ["customerTier"],
+            _count: { _all: true }
+        });
+        res.json({ success: true, message: "Customer tiers recalculated for all customers", counts });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+exports.recalculateAllCustomerTiers = recalculateAllCustomerTiers;
+const syncCustomerTiersToMbg = (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b;
+    try {
+        const tier = ((_a = req.body) === null || _a === void 0 ? void 0 : _a.tier) || ((_b = req.query) === null || _b === void 0 ? void 0 : _b.tier);
+        yield (0, customerTierService_1.ensureAndBackfillCustomerTiers)();
+        const result = yield mbgContactSyncService_1.mbgContactSyncService.startBulkSync({
+            tier: tier ? String(tier) : undefined
+        });
+        res.json({
+            success: true,
+            started: result.started,
+            status: result.status,
+            message: result.started
+                ? `Started syncing ${result.status.total} customer(s) to MBG ChatHub`
+                : "MBG customer sync is already in progress"
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+exports.syncCustomerTiersToMbg = syncCustomerTiersToMbg;
+const getMbgContactSyncStatus = (_req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        res.json({ success: true, status: mbgContactSyncService_1.mbgContactSyncService.getSyncStatus() });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+exports.getMbgContactSyncStatus = getMbgContactSyncStatus;

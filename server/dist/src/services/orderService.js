@@ -20,6 +20,7 @@ const errors_1 = require("../utils/errors");
 const inventoryService_1 = require("./inventoryService");
 const couponService_1 = require("./couponService");
 const autoCancelQueue_1 = require("../queues/autoCancelQueue");
+const customerTierService_1 = require("./customerTierService");
 const idGenerator_1 = require("../utils/idGenerator");
 const paymentEligibilityService_1 = require("./paymentEligibilityService");
 exports.orderService = {
@@ -242,6 +243,9 @@ exports.orderService = {
                     console.error("[OrderService] Failed to query user for WhatsApp:", err);
                 }
             }
+            (0, customerTierService_1.recalculateCustomerTier)(data.userId).catch((err) => {
+                console.error("[OrderService] Failed to update customer tier:", err);
+            });
             return order;
         });
     },
@@ -251,6 +255,7 @@ exports.orderService = {
     cancelOrder(orderId, userId, _isAdmin, remark) {
         return __awaiter(this, void 0, void 0, function* () {
             let targetUser = null;
+            let orderUserId = "";
             yield (0, transaction_1.withTransactionRetry)((tx) => __awaiter(this, void 0, void 0, function* () {
                 const order = yield tx.order.findUnique({
                     where: { id: orderId },
@@ -259,6 +264,7 @@ exports.orderService = {
                 if (!order)
                     throw new Error("Order not found");
                 targetUser = order.user;
+                orderUserId = order.userId;
                 yield inventoryService_1.InventoryService.restoreStock({
                     items: order.items.map((i) => ({
                         productId: i.productId,
@@ -301,6 +307,11 @@ exports.orderService = {
             }
             catch (err) {
                 console.error("[OrderService] Failed to dispatch WhatsApp cancellation:", err.message);
+            }
+            if (orderUserId) {
+                (0, customerTierService_1.recalculateCustomerTier)(orderUserId).catch((err) => {
+                    console.error("[OrderService] Failed to update customer tier on cancel:", err);
+                });
             }
         });
     }

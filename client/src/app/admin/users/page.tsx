@@ -393,18 +393,31 @@ export default function AdminUsers() {
                                             </div>
                                         </td>
                                         <td className="px-6 py-6">
-                                            <span className={cn(
-                                                "px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border text-center inline-block whitespace-nowrap",
-                                                user.role === "ADMIN" && "bg-emerald-50 text-emerald-600 border-emerald-100",
-                                                user.role === "STORE_ADMIN" && "bg-blue-50 text-blue-600 border-blue-100",
-                                                user.role === "PURCHASE_MANAGER" && "bg-teal-50 text-teal-700 border-teal-200",
-                                                user.role === "POS_OPERATOR" && "bg-amber-50 text-amber-600 border-amber-100",
-                                                user.role === "PACKING" && "bg-purple-50 text-purple-600 border-purple-100",
-                                                user.role === "DELIVERY_PARTNER" && "bg-indigo-50 text-indigo-600 border-indigo-100",
-                                                user.role === "USER" && "bg-slate-50 text-slate-500 border-slate-100"
-                                            )}>
-                                                {user.role?.replace("_", " ")}
-                                            </span>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className={cn(
+                                                    "px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border text-center inline-block whitespace-nowrap",
+                                                    user.role === "ADMIN" && "bg-emerald-50 text-emerald-600 border-emerald-100",
+                                                    user.role === "STORE_ADMIN" && "bg-blue-50 text-blue-600 border-blue-100",
+                                                    user.role === "PURCHASE_MANAGER" && "bg-teal-50 text-teal-700 border-teal-200",
+                                                    user.role === "POS_OPERATOR" && "bg-amber-50 text-amber-600 border-amber-100",
+                                                    user.role === "PACKING" && "bg-purple-50 text-purple-600 border-purple-100",
+                                                    user.role === "DELIVERY_PARTNER" && "bg-indigo-50 text-indigo-600 border-indigo-100",
+                                                    user.role === "USER" && "bg-slate-50 text-slate-500 border-slate-100"
+                                                )}>
+                                                    {user.role?.replace("_", " ")}
+                                                </span>
+                                                {user.role === "USER" && user.customerTier && user.customerTier !== "REGULAR" && (
+                                                    <span className={cn(
+                                                        "px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border whitespace-nowrap",
+                                                        user.customerTier === "DIAMOND" ? "bg-sky-50 text-sky-700 border-sky-200" :
+                                                        user.customerTier === "GOLDEN" ? "bg-amber-50 text-amber-700 border-amber-200" :
+                                                        user.customerTier === "SILVER" ? "bg-zinc-100 text-zinc-700 border-zinc-300" :
+                                                        "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                    )}>
+                                                        {user.customerTier}
+                                                    </span>
+                                                )}
+                                            </div>
                                         </td>
                                         <td className="px-6 py-6 text-center">
                                             <div className="flex items-center justify-center gap-2 text-xs font-bold text-slate-500">

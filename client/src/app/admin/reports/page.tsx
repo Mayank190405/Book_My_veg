@@ -1,10 +1,10 @@
 "use client";
 
-import { 
-    TrendingUp, 
-    Calendar, 
-    Filter, 
-    Download, 
+import {
+    TrendingUp,
+    Calendar,
+    Filter,
+    Download,
     Search,
     Store,
     CreditCard,
@@ -55,14 +55,14 @@ export default function SalesReports() {
                 if (value) queryParams.append(key, value);
             });
 
-            const [reportRes, storesRes] = await Promise.all([
-                api.get(`/dashboard/reports?${queryParams.toString()}`),
-                api.get("/locations")
-            ]);
+            const reportPromise = api.get(`/dashboard/reports?${queryParams.toString()}`);
+            const storesPromise = stores.length === 0 ? api.get("/locations") : Promise.resolve(null);
+
+            const [reportRes, storesRes] = await Promise.all([reportPromise, storesPromise]);
 
             setOrders(reportRes.data.orders);
             setSummary(reportRes.data.summary);
-            setStores(storesRes.data);
+            if (storesRes) setStores(storesRes.data);
             setLastRefreshedAt(new Date());
         } catch (error) {
             toast.error("Failed to generate sales intelligence report");
@@ -74,10 +74,10 @@ export default function SalesReports() {
     useEffect(() => {
         fetchData();
 
-        // Auto-refresh every 10 seconds for live realtime generation
+        // Auto-refresh every 30 seconds for live realtime generation
         const interval = setInterval(() => {
             fetchData();
-        }, 10000);
+        }, 30000);
 
         try {
             const socket = initSocket("sales_report_listener");
@@ -101,6 +101,8 @@ export default function SalesReports() {
             toast.error("No data available to export");
             return;
         }
+
+        const exportOrders = orders;
 
         const headers = [
             "Order ID",
@@ -128,13 +130,13 @@ export default function SalesReports() {
             return str;
         };
 
-        const rows = orders.map(order => {
+        const rows = exportOrders.map(order => {
             const dateStr = format(new Date(order.createdAt), "yyyy-MM-dd HH:mm:ss");
             const storeName = order.location?.name || "Global";
             const customerName = order.user?.name || "Walk-in Guest";
             const customerPhone = order.user?.phone || "";
             const method = order.payments?.[0]?.method || (order.isCredit ? "CREDIT" : "N/A");
-            
+
             const subtotal = Number(order.totalAmount) + Number(order.discountAmount);
             const discount = Number(order.discountAmount);
             const totalAmount = Number(order.totalAmount);
@@ -144,8 +146,8 @@ export default function SalesReports() {
             let denominationsObj: any = null;
             if (cashPayment?.denominations) {
                 try {
-                    denominationsObj = typeof cashPayment.denominations === "string" 
-                        ? JSON.parse(cashPayment.denominations) 
+                    denominationsObj = typeof cashPayment.denominations === "string"
+                        ? JSON.parse(cashPayment.denominations)
                         : cashPayment.denominations;
                 } catch (e) {
                     console.error("Failed to parse denominations", e);
@@ -311,22 +313,37 @@ export default function SalesReports() {
         let pastTotalRevenue = 0;
         let pastTotalOrders = 0;
         let pastTotalDue = 0;
+        let ordersForItems = orders;
         try {
             const pStartStr = format(pastStartDate, "yyyy-MM-dd");
             const pEndStr = format(pastEndDate, "yyyy-MM-dd");
-            
-            const queryParams = new URLSearchParams();
-            if (filters.locationId) queryParams.append("locationId", filters.locationId);
-            queryParams.append("startDate", pStartStr);
-            queryParams.append("endDate", pEndStr);
-            if (filters.channel) queryParams.append("channel", filters.channel);
-            if (filters.paymentMethod) queryParams.append("paymentMethod", filters.paymentMethod);
-            if (filters.isCredit) queryParams.append("isCredit", filters.isCredit);
 
-            const pastRes = await api.get(`/dashboard/reports?${queryParams.toString()}`);
+            const pastQueryParams = new URLSearchParams();
+            if (filters.locationId) pastQueryParams.append("locationId", filters.locationId);
+            pastQueryParams.append("startDate", pStartStr);
+            pastQueryParams.append("endDate", pEndStr);
+            if (filters.channel) pastQueryParams.append("channel", filters.channel);
+            if (filters.paymentMethod) pastQueryParams.append("paymentMethod", filters.paymentMethod);
+            if (filters.isCredit) pastQueryParams.append("isCredit", filters.isCredit);
+            pastQueryParams.append("summaryOnly", "true");
+
+            const currentItemsParams = new URLSearchParams();
+            Object.entries(filters).forEach(([key, value]) => {
+                if (value) currentItemsParams.append(key, value);
+            });
+            currentItemsParams.append("includeItems", "true");
+
+            const needsItemsFetch = orders.length > 0 && !orders[0]?.items;
+            const [pastRes, itemsRes] = await Promise.all([
+                api.get(`/dashboard/reports?${pastQueryParams.toString()}`),
+                needsItemsFetch ? api.get(`/dashboard/reports?${currentItemsParams.toString()}`) : Promise.resolve(null)
+            ]);
             pastTotalRevenue = Number(pastRes.data.summary?.totalRevenue || 0);
             pastTotalOrders = Number(pastRes.data.summary?.totalOrders || 0);
             pastTotalDue = Number(pastRes.data.summary?.totalDue || 0);
+            if (itemsRes?.data?.orders) {
+                ordersForItems = itemsRes.data.orders;
+            }
         } catch (e) {
             console.error("Failed to fetch past period data", e);
         }
@@ -334,7 +351,7 @@ export default function SalesReports() {
         const pastTotalPaid = pastTotalRevenue - pastTotalDue;
         const currentTotal = summary?.totalRevenue || 0;
         const currentOrders = summary?.totalOrders || 0;
-        
+
         let growthPercent = 0;
         if (pastTotalRevenue > 0) {
             growthPercent = ((currentTotal - pastTotalRevenue) / pastTotalRevenue) * 100;
@@ -344,7 +361,7 @@ export default function SalesReports() {
         const channelSalesAmounts = { WEB: 0, POS: 0, WHATSAPP: 0 };
         const paidStatusStats = { PAID: 0, DUE: 0 };
 
-        orders.forEach(o => {
+        ordersForItems.forEach(o => {
             const amt = Number(o.totalAmount);
             if (o.channel === "WEB") {
                 channelOrderCounts.WEB += 1;
@@ -373,15 +390,15 @@ export default function SalesReports() {
         const currentTotalDue = paidStatusStats.DUE;
 
         const productSales: Record<string, { name: string; quantity: number; revenue: number; currentStock: number }> = {};
-        orders.forEach(order => {
+        ordersForItems.forEach(order => {
             order.items?.forEach((item: any) => {
                 const prod = item.product;
                 const pName = prod?.name || "Unknown Product";
                 const pId = item.productId;
-                
+
                 let stock = 0;
                 if (prod?.inventory) {
-                    const matchedInv = filters.locationId 
+                    const matchedInv = filters.locationId
                         ? prod.inventory.find((inv: any) => inv.locationId === filters.locationId)
                         : null;
                     if (matchedInv) {
@@ -405,8 +422,8 @@ export default function SalesReports() {
         });
 
         const productSalesList = Object.values(productSales);
-        
-        const highestSold = productSalesList.length > 0 
+
+        const highestSold = productSalesList.length > 0
             ? [...productSalesList].sort((a, b) => b.quantity - a.quantity)[0]
             : null;
 
@@ -418,7 +435,7 @@ export default function SalesReports() {
             : [];
 
         const customerMap: Record<string, { name: string; phone: string; count: number; spend: number; due: number }> = {};
-        orders.forEach(o => {
+        ordersForItems.forEach(o => {
             const key = o.user?.phone || o.userId;
             if (!customerMap[key]) {
                 customerMap[key] = {
@@ -480,7 +497,7 @@ export default function SalesReports() {
             doc.setTextColor(148, 163, 184);
             doc.text("BMV Systems - Sales Intelligence Executive Report", 15, 287);
             doc.text(`Page ${pageNum} of ${totalPages}`, 195, 287, { align: "right" });
-            
+
             doc.setDrawColor(226, 232, 240);
             doc.line(15, 282, 195, 282);
         };
@@ -557,19 +574,19 @@ export default function SalesReports() {
         // Section 1 card
         doc.setFillColor(248, 250, 252);
         doc.roundedRect(15, 54, 180, 52, 3, 3, "F");
-        
+
         doc.setTextColor(30, 41, 59);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(11);
         doc.text("01. SALES PERFORMANCE & ACTIVITY REVIEW", 22, 64);
-        
+
         doc.setFont("helvetica", "normal");
         doc.setFontSize(9.5);
         doc.setTextColor(71, 85, 105);
-        
+
         const textLine1 = `During the current reporting cycle, the store recorded gross sales of ₹${currentTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`;
         const textLine2 = `This revenue was generated from ${currentOrders} processed transactions. The Average Order Value (AOV) stands at ₹${currentAOV.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`;
-        
+
         let revenuePerformanceComment = "";
         if (pastTotalRevenue > 0) {
             const perfText = growthPercent >= 0 ? "representing an expansion of" : "representing a contraction of";
@@ -577,7 +594,7 @@ export default function SalesReports() {
         } else {
             revenuePerformanceComment = "No comparison data was retrieved for the same duration preceding period.";
         }
-        
+
         doc.text(textLine1, 22, 74);
         doc.text(textLine2, 22, 82);
         doc.text(revenuePerformanceComment, 22, 90);
@@ -585,22 +602,22 @@ export default function SalesReports() {
         // Section 2 card
         doc.setFillColor(248, 250, 252);
         doc.roundedRect(15, 114, 180, 52, 3, 3, "F");
-        
+
         doc.setTextColor(30, 41, 59);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(11);
         doc.text("02. COLLECTIONS RECONCILIATION & LIQUIDITY ANALYSIS", 22, 124);
-        
+
         doc.setFont("helvetica", "normal");
         doc.setFontSize(9.5);
         doc.setTextColor(71, 85, 105);
-        
+
         const paidPct = ((paidStatusStats.PAID / (currentTotal || 1)) * 100).toFixed(1);
         const duePct = ((paidStatusStats.DUE / (currentTotal || 1)) * 100).toFixed(1);
-        
+
         const debtLine1 = `Reconciled liquid collections stand at ₹${paidStatusStats.PAID.toLocaleString(undefined, { maximumFractionDigits: 2 })} (${paidPct}% of gross sales).`;
         const debtLine2 = `Active outstanding credit dues total ₹${paidStatusStats.DUE.toLocaleString(undefined, { maximumFractionDigits: 2 })} (${duePct}% of gross sales).`;
-        
+
         let riskAssessment = "";
         if (Number(duePct) > 20) {
             riskAssessment = "WARNING: Outstanding credit dues exceed the 20% safety threshold. Tighter collection measures are highly advised.";
@@ -609,7 +626,7 @@ export default function SalesReports() {
         } else {
             riskAssessment = "LOW RISK: Outstanding credit ratio is nominal, indicating efficient cash reconciliation workflows.";
         }
-        
+
         doc.text(debtLine1, 22, 134);
         doc.text(debtLine2, 22, 142);
         doc.text(riskAssessment, 22, 150);
@@ -617,25 +634,25 @@ export default function SalesReports() {
         // Section 3 card
         doc.setFillColor(248, 250, 252);
         doc.roundedRect(15, 174, 180, 52, 3, 3, "F");
-        
+
         doc.setTextColor(30, 41, 59);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(11);
         doc.text("03. MULTI-CHANNEL DISTRIBUTION SUMMARY", 22, 184);
-        
+
         doc.setFont("helvetica", "normal");
         doc.setFontSize(9.5);
         doc.setTextColor(71, 85, 105);
-        
+
         const totalAmountChannel = (channelSalesAmounts.WEB + channelSalesAmounts.POS + channelSalesAmounts.WHATSAPP) || 1;
         const webSalesPct = ((channelSalesAmounts.WEB / totalAmountChannel) * 100).toFixed(1);
         const posSalesPct = ((channelSalesAmounts.POS / totalAmountChannel) * 100).toFixed(1);
         const waSalesPct = ((channelSalesAmounts.WHATSAPP / totalAmountChannel) * 100).toFixed(1);
-        
+
         const channelLine1 = `Online channels (WEB) contributed ₹${channelSalesAmounts.WEB.toLocaleString()} (${webSalesPct}%) from ${channelOrderCounts.WEB} orders.`;
         const channelLine2 = `Offline counter POS sales generated ₹${channelSalesAmounts.POS.toLocaleString()} (${posSalesPct}%) from ${channelOrderCounts.POS} orders.`;
         const channelLine3 = `WhatsApp conversational commerce recorded ₹${channelSalesAmounts.WHATSAPP.toLocaleString()} (${waSalesPct}%) from ${channelOrderCounts.WHATSAPP} orders.`;
-        
+
         doc.text(channelLine1, 22, 194);
         doc.text(channelLine2, 22, 202);
         doc.text(channelLine3, 22, 210);
@@ -660,7 +677,7 @@ export default function SalesReports() {
         }
 
         const startX = 115;
-        
+
         doc.setFillColor(248, 250, 252);
         doc.roundedRect(startX, 40, 80, 28, 3, 3, "F");
         doc.setFont("helvetica", "bold");
@@ -670,7 +687,7 @@ export default function SalesReports() {
         doc.setFontSize(16);
         doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
         doc.text(`₹${currentTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, startX + 5, 56);
-        
+
         doc.setFontSize(8);
         if (pastTotalRevenue > 0) {
             const isPos = growthPercent >= 0;
@@ -687,7 +704,7 @@ export default function SalesReports() {
         doc.setFontSize(7);
         doc.setTextColor(148, 163, 184);
         doc.text("TOP SELLING PRODUCT", startX + 5, 78);
-        
+
         if (highestSold) {
             doc.setFontSize(9);
             doc.setTextColor(secondaryColor[0], secondaryColor[1], secondaryColor[2]);
@@ -721,7 +738,7 @@ export default function SalesReports() {
         doc.setFont("helvetica", "bold");
         doc.setFontSize(12);
         doc.text("Period-over-Period Performance Reconciler", 15, 155);
-        
+
         doc.setFontSize(8);
         doc.setTextColor(100, 116, 139);
         const currentPeriodLabel = `${format(new Date(filters.startDate), "dd MMM yy")} - ${format(new Date(filters.endDate), "dd MMM yy")}`;
@@ -825,12 +842,12 @@ export default function SalesReports() {
         doc.roundedRect(15, 40, 180, 36, 4, 4, "F");
         doc.setDrawColor(226, 232, 240);
         doc.roundedRect(15, 40, 180, 36, 4, 4, "D");
-        
+
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8);
         doc.setTextColor(16, 185, 129); // emerald
         doc.text("HIGHEST VELOCITY PRODUCT (BEST SELLER)", 22, 48);
-        
+
         if (highestSold) {
             doc.setFontSize(14);
             doc.setTextColor(30, 41, 59);
@@ -884,22 +901,22 @@ export default function SalesReports() {
                 tableYPage2 += 7;
             });
         }
-        
+
         doc.line(15, tableYPage2, 195, tableYPage2);
 
         // Section: Supply Chain Insights
         doc.setFillColor(248, 250, 252);
         doc.roundedRect(15, 150, 180, 48, 3, 3, "F");
-        
+
         doc.setTextColor(30, 41, 59);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(11);
         doc.text("SUPPLY CHAIN OBSERVATIONS", 22, 160);
-        
+
         doc.setFont("helvetica", "normal");
         doc.setFontSize(9.5);
         doc.setTextColor(71, 85, 105);
-        
+
         const countSlow = leastSoldInStock.length;
         let slowMovingComment = "";
         if (countSlow > 0) {
@@ -907,11 +924,11 @@ export default function SalesReports() {
         } else {
             slowMovingComment = "No active products are flagged as slow-moving in stock during this reporting period.";
         }
-        
-        const velocityComment = highestSold 
+
+        const velocityComment = highestSold
             ? `The highest velocity product (${highestSold.name}) accounted for ₹${highestSold.revenue.toLocaleString()} in revenue. Ensure sufficient replenishment cycles.`
             : "Velocity tracking shows no high-turnover products during this period.";
-            
+
         doc.text(slowMovingComment, 22, 170);
         doc.text(velocityComment, 22, 178);
         doc.text("Keep items under 10 units of stock monitored for proactive procurement.", 22, 186);
@@ -932,23 +949,23 @@ export default function SalesReports() {
         // Section: Customer Highlights
         doc.setFillColor(248, 250, 252);
         doc.roundedRect(15, 40, 180, 40, 3, 3, "F");
-        
+
         doc.setTextColor(30, 41, 59);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(11);
         doc.text("CUSTOMER VALUE STRUCTURE", 22, 50);
-        
+
         doc.setFont("helvetica", "normal");
         doc.setFontSize(9.5);
         doc.setTextColor(71, 85, 105);
-        
+
         const uniqueCustCount = Object.keys(customerMap).length;
         const top15Spend = topCustomers.reduce((sum, c) => sum + c.spend, 0);
         const concentrationPct = ((top15Spend / (currentTotal || 1)) * 100).toFixed(1);
-        
+
         const customerComment1 = `A total of ${uniqueCustCount} unique customers transacted during this period.`;
         const customerComment2 = `The top 15 customers ledger below represents cumulative spend of ₹${top15Spend.toLocaleString()} (${concentrationPct}% of gross sales).`;
-        
+
         doc.text(customerComment1, 22, 60);
         doc.text(customerComment2, 22, 68);
 
@@ -988,16 +1005,16 @@ export default function SalesReports() {
 
             doc.setTextColor(100, 116, 139);
             doc.text(String(index + 1), 18, tableYCust + 5);
-            
+
             doc.setTextColor(51, 65, 85);
             doc.setFont("helvetica", "bold");
             doc.text(cust.name.substring(0, 32), 32, tableYCust + 5);
             doc.setFont("helvetica", "normal");
-            
+
             doc.text(cust.phone, 95, tableYCust + 5);
             doc.text(String(cust.count), 125, tableYCust + 5, { align: "right" });
             doc.text(`₹${cust.spend.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`, 155, tableYCust + 5, { align: "right" });
-            
+
             if (cust.due > 0) {
                 doc.setTextColor(249, 115, 22);
                 doc.text(`₹${cust.due.toLocaleString(undefined, { maximumFractionDigits: 0 })}`, 192, tableYCust + 5, { align: "right" });
@@ -1050,7 +1067,7 @@ export default function SalesReports() {
         doc.setFontSize(9);
         doc.setTextColor(71, 85, 105);
         const slowItemNames = leastSoldInStock.slice(0, 2).map(p => p.name).join(", ");
-        const recText3 = slowItemNames 
+        const recText3 = slowItemNames
             ? `Slow-moving inventory items detected (e.g. ${slowItemNames}).`
             : "No critical slow-moving inventory detected currently.";
         const recText4 = `Action Plan: Launch promotional 'Flash Sales' or bundle deals to accelerate inventory velocity.`;
@@ -1077,21 +1094,21 @@ export default function SalesReports() {
         // Audit section
         doc.setDrawColor(203, 213, 225);
         doc.line(15, 172, 195, 172);
-        
+
         doc.setTextColor(30, 41, 59);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(10);
         doc.text("REPORT CONSOLIDATION AND AUDIT REVIEW", 15, 184);
-        
+
         doc.setFont("helvetica", "normal");
         doc.setFontSize(9);
         doc.setTextColor(100, 116, 139);
         doc.text("This intelligence document has been compiled automatically and is approved for distribution.", 15, 192);
-        
+
         doc.line(25, 235, 85, 235);
         doc.text("Prepared by: System Auditor", 25, 241);
         doc.text("BMV Systems Automated Audit", 25, 247);
-        
+
         doc.line(125, 235, 185, 235);
         doc.text("Authorized Sign-off: Admin", 125, 241);
         doc.text("Executive Representative", 125, 247);
@@ -1099,7 +1116,7 @@ export default function SalesReports() {
         addFooter(6, 6);
 
         doc.save(`Sales_Report_Dashboard_${format(new Date(), "yyyyMMdd_HHmmss")}.pdf`);
-        
+
         toast.dismiss(toastId);
         toast.success("Sales intelligence PDF report downloaded!");
     };
@@ -1152,9 +1169,9 @@ export default function SalesReports() {
                     </div>
                     <p className="text-sm text-slate-500 mt-1">Real-time daily sales generation, live order updates, revenue tracking, and channel reports.</p>
                 </div>
-                
+
                 <div className="flex items-center gap-3 flex-wrap">
-                    <button 
+                    <button
                         onClick={handleSyncEasebuzz}
                         disabled={syncingEasebuzz}
                         className="h-11 px-5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold text-xs uppercase tracking-widest transition-all flex items-center gap-2 active:scale-95 shadow-lg shadow-teal-600/20 disabled:opacity-50"
@@ -1237,10 +1254,10 @@ export default function SalesReports() {
                 <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-6">
                     <div className="space-y-2">
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Select Store</label>
-                        <select 
+                        <select
                             className="w-full h-12 bg-slate-50 border border-slate-100 rounded-xl px-4 text-xs font-bold text-slate-700 outline-none focus:ring-4 focus:ring-emerald-500/5 focus:border-emerald-500 transition-all appearance-none cursor-pointer"
                             value={filters.locationId}
-                            onChange={(e) => setFilters({...filters, locationId: e.target.value})}
+                            onChange={(e) => setFilters({ ...filters, locationId: e.target.value })}
                         >
                             <option value="">All Locations</option>
                             {stores.map(s => (
@@ -1251,30 +1268,30 @@ export default function SalesReports() {
 
                     <div className="space-y-2">
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">From Date</label>
-                        <input 
+                        <input
                             type="date"
                             className="w-full h-12 bg-slate-50 border border-slate-100 rounded-xl px-4 text-xs font-bold text-slate-700 outline-none focus:ring-4 focus:ring-emerald-500/5 focus:border-emerald-500 transition-all"
                             value={filters.startDate}
-                            onChange={(e) => setFilters({...filters, startDate: e.target.value})}
+                            onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
                         />
                     </div>
 
                     <div className="space-y-2">
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">To Date</label>
-                        <input 
+                        <input
                             type="date"
                             className="w-full h-12 bg-slate-50 border border-slate-100 rounded-xl px-4 text-xs font-bold text-slate-700 outline-none focus:ring-4 focus:ring-emerald-500/5 focus:border-emerald-500 transition-all"
                             value={filters.endDate}
-                            onChange={(e) => setFilters({...filters, endDate: e.target.value})}
+                            onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
                         />
                     </div>
 
                     <div className="space-y-2">
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Channel</label>
-                        <select 
+                        <select
                             className="w-full h-12 bg-slate-50 border border-slate-100 rounded-xl px-4 text-xs font-bold text-slate-700 outline-none focus:ring-4 focus:ring-emerald-500/5 focus:border-emerald-500 transition-all appearance-none"
                             value={filters.channel}
-                            onChange={(e) => setFilters({...filters, channel: e.target.value})}
+                            onChange={(e) => setFilters({ ...filters, channel: e.target.value })}
                         >
                             <option value="">Any Channel</option>
                             <option value="WEB">Online (Web)</option>
@@ -1285,10 +1302,10 @@ export default function SalesReports() {
 
                     <div className="space-y-2">
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Payment Method</label>
-                        <select 
+                        <select
                             className="w-full h-12 bg-slate-50 border border-slate-100 rounded-xl px-4 text-xs font-bold text-slate-700 outline-none focus:ring-4 focus:ring-emerald-500/5 focus:border-emerald-500 transition-all appearance-none"
                             value={filters.paymentMethod}
-                            onChange={(e) => setFilters({...filters, paymentMethod: e.target.value})}
+                            onChange={(e) => setFilters({ ...filters, paymentMethod: e.target.value })}
                         >
                             <option value="">Any Method</option>
                             <option value="ONLINE">Digital/Online</option>
@@ -1299,10 +1316,10 @@ export default function SalesReports() {
 
                     <div className="space-y-2">
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Payment Type</label>
-                        <select 
+                        <select
                             className="w-full h-12 bg-slate-50 border border-slate-100 rounded-xl px-4 text-xs font-bold text-slate-700 outline-none focus:ring-4 focus:ring-emerald-500/5 focus:border-emerald-500 transition-all appearance-none"
                             value={filters.isCredit}
-                            onChange={(e) => setFilters({...filters, isCredit: e.target.value})}
+                            onChange={(e) => setFilters({ ...filters, isCredit: e.target.value })}
                         >
                             <option value="">Everything</option>
                             <option value="false">Paid/Settled</option>

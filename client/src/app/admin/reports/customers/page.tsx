@@ -45,6 +45,7 @@ export default function CustomerDuesReport() {
     const [search, setSearch] = useState("");
     const [locationId, setLocationId] = useState("");
     const [dueFilter, setDueFilter] = useState("ALL");
+    const [tierFilter, setTierFilter] = useState("ALL");
     const [channel, setChannel] = useState("");
     const [startDate, setStartDate] = useState(todayStr);
     const [endDate, setEndDate] = useState(todayStr);
@@ -92,6 +93,7 @@ export default function CustomerDuesReport() {
             if (search) queryParams.append("search", search);
             if (locationId) queryParams.append("locationId", locationId);
             if (dueFilter !== "ALL") queryParams.append("dueFilter", dueFilter);
+            if (tierFilter !== "ALL") queryParams.append("tier", tierFilter);
             if (channel) queryParams.append("channel", channel);
             if (startDate) queryParams.append("startDate", startDate);
             if (endDate) queryParams.append("endDate", endDate);
@@ -120,7 +122,7 @@ export default function CustomerDuesReport() {
 
     useEffect(() => {
         setPage(1); // Reset to page 1 on filter changes
-    }, [search, locationId, dueFilter, channel, startDate, endDate, sortBy, sortOrder]);
+    }, [search, locationId, dueFilter, tierFilter, channel, startDate, endDate, sortBy, sortOrder]);
 
     useEffect(() => {
         fetchData();
@@ -145,7 +147,7 @@ export default function CustomerDuesReport() {
         } catch {
             return () => clearInterval(interval);
         }
-    }, [page, limit, search, locationId, dueFilter, channel, startDate, endDate, sortBy, sortOrder]);
+    }, [page, limit, search, locationId, dueFilter, tierFilter, channel, startDate, endDate, sortBy, sortOrder]);
 
     const handleSort = (field: string) => {
         if (sortBy === field) {
@@ -157,6 +159,40 @@ export default function CustomerDuesReport() {
     };
 
     const [syncingEasebuzz, setSyncingEasebuzz] = useState(false);
+    const [syncingMbg, setSyncingMbg] = useState(false);
+    const [mbgSyncProgress, setMbgSyncProgress] = useState<{ synced: number; total: number } | null>(null);
+
+    const handleSyncMbg = async () => {
+        setSyncingMbg(true);
+        try {
+            const res = await api.post("/dashboard/customer-tiers/sync-mbg", {
+                tier: tierFilter !== "ALL" ? tierFilter : undefined
+            });
+            toast.success(res.data?.message || "Started MBG contact sync");
+
+            const pollInterval = setInterval(async () => {
+                try {
+                    const statusRes = await api.get("/dashboard/customer-tiers/sync-mbg/status");
+                    const st = statusRes.data?.status;
+                    if (st) {
+                        setMbgSyncProgress({ synced: st.synced, total: st.total });
+                        if (!st.inProgress) {
+                            clearInterval(pollInterval);
+                            setSyncingMbg(false);
+                            setMbgSyncProgress(null);
+                            toast.success(`MBG Sync Complete: ${st.synced} synced, ${st.skipped} skipped, ${st.failed} failed`);
+                        }
+                    }
+                } catch {
+                    clearInterval(pollInterval);
+                    setSyncingMbg(false);
+                }
+            }, 2000);
+        } catch (err: any) {
+            toast.error(err.response?.data?.message || "Failed to start MBG contact sync");
+            setSyncingMbg(false);
+        }
+    };
 
     const handleSyncEasebuzz = async () => {
         setSyncingEasebuzz(true);
@@ -276,6 +312,20 @@ export default function CustomerDuesReport() {
                 </div>
                 
                 <div className="flex items-center gap-3 flex-wrap">
+                    <button 
+                        onClick={handleSyncMbg}
+                        disabled={syncingMbg}
+                        className="h-11 px-5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs uppercase tracking-widest transition-all flex items-center gap-2 active:scale-95 shadow-lg shadow-emerald-600/20 disabled:opacity-50"
+                        title="Push all customers and their Premium/Silver/Golden/Diamond categories to MBG ChatHub"
+                    >
+                        <RefreshCw className={cn("h-4 w-4", syncingMbg && "animate-spin")} />
+                        <span>
+                            {syncingMbg
+                                ? (mbgSyncProgress ? `Syncing MBG (${mbgSyncProgress.synced}/${mbgSyncProgress.total})` : "Syncing MBG...")
+                                : "Sync to MBG"}
+                        </span>
+                    </button>
+
                     <button 
                         onClick={handleSyncEasebuzz}
                         disabled={syncingEasebuzz}
@@ -421,6 +471,22 @@ export default function CustomerDuesReport() {
                     </div>
 
                     <div className="space-y-2">
+                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Customer Category</label>
+                        <select 
+                            className="w-full h-12 bg-slate-50 border border-slate-100 rounded-xl px-4 text-xs font-bold text-slate-700 outline-none focus:ring-4 focus:ring-emerald-500/5 focus:border-emerald-500 transition-all cursor-pointer"
+                            value={tierFilter}
+                            onChange={(e) => setTierFilter(e.target.value)}
+                        >
+                            <option value="ALL">All Categories</option>
+                            <option value="DIAMOND">Diamond (Avg ₹999+)</option>
+                            <option value="GOLDEN">Golden (Avg ₹799+)</option>
+                            <option value="SILVER">Silver (Avg ₹499+)</option>
+                            <option value="PREMIUM">Premium (Avg ₹299+)</option>
+                            <option value="REGULAR">Regular (&lt; ₹299)</option>
+                        </select>
+                    </div>
+
+                    <div className="space-y-2">
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Order Interval</label>
                         <div className="flex gap-2">
                             <input 
@@ -440,6 +506,31 @@ export default function CustomerDuesReport() {
                         </div>
                     </div>
                 </div>
+            </div>
+
+            {/* Customer Tier Breakdown Pills */}
+            <div className="flex flex-wrap items-center gap-2.5">
+                {[
+                    { id: "ALL", label: "All Categories", count: summary?.tierBreakdown ? Object.values(summary.tierBreakdown).reduce((a: number, b: any) => a + Number(b || 0), 0) : totalCustomers, cls: "bg-slate-100 text-slate-700 border-slate-200" },
+                    { id: "DIAMOND", label: "Diamond (₹999+)", count: summary?.tierBreakdown?.DIAMOND || 0, cls: "bg-sky-50 text-sky-700 border-sky-200" },
+                    { id: "GOLDEN", label: "Golden (₹799+)", count: summary?.tierBreakdown?.GOLDEN || 0, cls: "bg-amber-50 text-amber-700 border-amber-200" },
+                    { id: "SILVER", label: "Silver (₹499+)", count: summary?.tierBreakdown?.SILVER || 0, cls: "bg-zinc-100 text-zinc-700 border-zinc-300" },
+                    { id: "PREMIUM", label: "Premium (₹299+)", count: summary?.tierBreakdown?.PREMIUM || 0, cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+                    { id: "REGULAR", label: "Regular (<₹299)", count: summary?.tierBreakdown?.REGULAR || 0, cls: "bg-slate-50 text-slate-500 border-slate-200" }
+                ].map((t) => (
+                    <button
+                        key={t.id}
+                        onClick={() => setTierFilter(t.id)}
+                        className={cn(
+                            "px-3.5 py-2 rounded-xl border text-[11px] font-black uppercase tracking-wider transition-all flex items-center gap-2",
+                            t.cls,
+                            tierFilter === t.id ? "ring-2 ring-emerald-500 shadow-sm scale-[1.02]" : "opacity-80 hover:opacity-100"
+                        )}
+                    >
+                        <span>{t.label}</span>
+                        <span className="px-1.5 py-0.5 rounded-md bg-white/80 text-[10px] font-black">{t.count}</span>
+                    </button>
+                ))}
             </div>
 
             {/* KPI Metrics */}
@@ -540,6 +631,14 @@ export default function CustomerDuesReport() {
                                     </div>
                                 </th>
                                 <th 
+                                    className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors"
+                                    onClick={() => handleSort("averageOrderValue")}
+                                >
+                                    <div className="flex items-center gap-1.5">
+                                        Category / Avg {sortBy === "averageOrderValue" && <ArrowUpDown className="h-3 w-3 text-emerald-600" />}
+                                    </div>
+                                </th>
+                                <th 
                                     className="px-8 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100 cursor-pointer hover:bg-slate-100 transition-colors"
                                     onClick={() => handleSort("orderCount")}
                                 >
@@ -586,7 +685,7 @@ export default function CustomerDuesReport() {
                             {loading ? (
                                 [1, 2, 3, 4, 5].map(i => (
                                     <tr key={i} className="animate-pulse">
-                                        <td colSpan={8} className="px-8 py-6 h-16 bg-slate-50/30" />
+                                        <td colSpan={9} className="px-8 py-6 h-16 bg-slate-50/30" />
                                     </tr>
                                 ))
                             ) : customers.map((c) => (
@@ -607,6 +706,23 @@ export default function CustomerDuesReport() {
                                             {c.email && c.email !== "N/A" && (
                                                 <span className="text-[9px] text-slate-400 font-medium truncate max-w-[180px]">{c.email}</span>
                                             )}
+                                        </div>
+                                    </td>
+                                    <td className="px-6 py-5">
+                                        <div className="flex flex-col items-start gap-1">
+                                            <span className={cn(
+                                                "px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider",
+                                                c.customerTier === "DIAMOND" ? "bg-sky-50 text-sky-700 border-sky-200" :
+                                                c.customerTier === "GOLDEN" ? "bg-amber-50 text-amber-700 border-amber-200" :
+                                                c.customerTier === "SILVER" ? "bg-zinc-100 text-zinc-700 border-zinc-300" :
+                                                c.customerTier === "PREMIUM" ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
+                                                "bg-slate-50 text-slate-500 border-slate-200"
+                                            )}>
+                                                {c.customerTier || "REGULAR"}
+                                            </span>
+                                            <span className="text-[10px] text-slate-400 font-bold tabular-nums">
+                                                Avg: ₹{Number(c.averageOrderValue || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                                            </span>
                                         </div>
                                     </td>
                                     <td className="px-8 py-5">

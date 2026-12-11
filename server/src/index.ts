@@ -204,6 +204,14 @@ server.listen(PORT, async () => {
         logger.warn("Order table column sync warning: " + e.message);
     }
 
+    // Ensure & backfill customer tiers (Premium/Silver/Golden/Diamond) for all past customers
+    try {
+        const { ensureAndBackfillCustomerTiers } = require("./services/customerTierService");
+        await ensureAndBackfillCustomerTiers();
+    } catch (e: any) {
+        logger.warn("Customer tier sync warning: " + e.message);
+    }
+
     // Start background metrics flush daemon
     startMetricsFlushWorker();
 

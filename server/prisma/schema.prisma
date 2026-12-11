@@ -24,6 +24,8 @@ model User {
   profileAddress String?
   totalDue       Decimal         @default(0) @db.Decimal(10, 2)
   accountBalance Decimal         @default(0) @db.Decimal(10, 2)
+  customerTier   String          @default("REGULAR")
+  averageOrderValue Decimal      @default(0) @db.Decimal(10, 2)
   addresses      Address[]
   attendance     Attendance[]    @relation("UserAttendance")
   auditLogs      AuditLog[]

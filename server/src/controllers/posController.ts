@@ -53,6 +53,8 @@ export const searchCustomer = async (req: AuthenticatedRequest, res: Response, n
                 name: true, 
                 phone: true, 
                 email: true,
+                customerTier: true,
+                averageOrderValue: true,
                 addresses: {
                     where: { isDefault: true },
                     take: 1,
@@ -66,6 +68,8 @@ export const searchCustomer = async (req: AuthenticatedRequest, res: Response, n
             name: c.name || "Customer",
             phone: c.phone,
             email: c.email || "",
+            customerTier: c.customerTier || "REGULAR",
+            averageOrderValue: Number(c.averageOrderValue || 0),
             profileAddress: "",
             accountBalance: Number(c.accountBalance || 0),
             totalDue: Number(c.totalDue || 0),
@@ -711,6 +715,13 @@ export const processPOSOrder = async (req: AuthenticatedRequest, res: Response, 
 
             return order;
         });
+
+        if (customerId) {
+            const { recalculateCustomerTier } = require("../services/customerTierService");
+            recalculateCustomerTier(customerId).catch((err: any) => {
+                console.error("[POS] Failed to update customer tier:", err);
+            });
+        }
 
         // ─── SETTLE OLD DUES ────────────────────────────────────────────────
         let settledFromOld = 0;
