@@ -1,25 +1,49 @@
 "use client";
 
-import React, { useState, useRef } from "react";
-import { UploadCloud, X, AlertTriangle, CheckCircle2, Image as ImageIcon } from "lucide-react";
+import React, { useState, useRef, useEffect } from "react";
+import { UploadCloud, X, AlertTriangle, CheckCircle2, Star } from "lucide-react";
 import api from "@/services/api";
 import { toast } from "sonner";
 
 interface ImageUploadProps {
     initialUrl?: string;
-    onUploadComplete: (url: string) => void;
-    onImageRemove: () => void;
+    onUploadComplete?: (url: string) => void;
+    onImageRemove?: () => void;
+    multiple?: boolean;
+    initialUrls?: string[];
+    onChangeUrls?: (urls: string[]) => void;
+    maxImages?: number;
 }
 
-export default function ImageUpload({ initialUrl, onUploadComplete, onImageRemove }: ImageUploadProps) {
+export default function ImageUpload({
+    initialUrl,
+    onUploadComplete,
+    onImageRemove,
+    multiple = false,
+    initialUrls,
+    onChangeUrls,
+    maxImages = 8
+}: ImageUploadProps) {
     const [dragActive, setDragActive] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [progress, setProgress] = useState(0);
+    const [uploadQueueLabel, setUploadQueueLabel] = useState<string | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(initialUrl || null);
+    const [urls, setUrls] = useState<string[]>(() => (initialUrls || []).filter(Boolean));
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [validationStatus, setValidationStatus] = useState<string | null>(null);
 
     const inputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        setPreviewUrl(initialUrl || null);
+    }, [initialUrl]);
+
+    useEffect(() => {
+        if (multiple) {
+            setUrls((initialUrls || []).filter(Boolean));
+        }
+    }, [multiple, JSON.stringify(initialUrls || [])]);
 
     const validateMagicBytes = (arr: Uint8Array, ext: string): boolean => {
         const cleanExt = ext.toLowerCase().replace(".", "");
@@ -49,9 +73,9 @@ export default function ImageUpload({ initialUrl, onUploadComplete, onImageRemov
         return false;
     };
 
-    const processFile = async (file: File) => {
+    const uploadSingleFile = async (file: File): Promise<string | null> => {
         setErrorMsg(null);
-        setValidationStatus("Validating file format...");
+        setValidationStatus(`Validating ${file.name}...`);
         setProgress(0);
 
         const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
@@ -62,14 +86,14 @@ export default function ImageUpload({ initialUrl, onUploadComplete, onImageRemov
         if (!allowedExts.includes(ext) || !allowedMimes.includes(file.type)) {
             setErrorMsg("Invalid file type. Only JPG, PNG, and WEBP images are allowed.");
             setValidationStatus(null);
-            return;
+            return null;
         }
 
         // 2. Size validation (<5MB)
         if (file.size > 5 * 1024 * 1024) {
-            setErrorMsg("File is too large. Maximum size allowed is 5MB.");
+            setErrorMsg(`${file.name} is too large. Maximum size allowed is 5MB.`);
             setValidationStatus(null);
-            return;
+            return null;
         }
 
         // Read magic bytes & scan threat payload asynchronously
@@ -119,18 +143,15 @@ export default function ImageUpload({ initialUrl, onUploadComplete, onImageRemov
             setErrorMsg(err.message || "Security validation failed.");
             setValidationStatus(null);
             toast.error(err.message || "Security validation block");
-            return;
+            return null;
         }
 
-        setValidationStatus("File validation passed. Threat scan complete. Uploading...");
-        setUploading(true);
+        setValidationStatus(`Uploading ${file.name}...`);
 
         const formData = new FormData();
         formData.append("image", file);
 
         try {
-            const apiBaseURL = api.defaults.baseURL;
-            // Handle relative static assets from server
             const response = await api.post("/products/upload-image", formData, {
                 headers: {
                     "Content-Type": "multipart/form-data"
@@ -142,19 +163,68 @@ export default function ImageUpload({ initialUrl, onUploadComplete, onImageRemov
                 }
             });
 
-            const uploadedUrl = response.data.url;
-            setPreviewUrl(uploadedUrl);
-            onUploadComplete(uploadedUrl);
-            setValidationStatus("Upload complete!");
-            toast.success("Product image uploaded successfully");
+            return response.data.url as string;
         } catch (error: any) {
             console.error(error);
             const errDetail = error.response?.data?.message || "Failed to upload image to server";
             setErrorMsg(errDetail);
             setValidationStatus(null);
             toast.error(`Upload failed: ${errDetail}`);
-        } finally {
+            return null;
+        }
+    };
+
+    const processFiles = async (fileList: FileList | File[]) => {
+        const files = Array.from(fileList);
+        if (files.length === 0) return;
+
+        if (!multiple) {
+            setUploading(true);
+            const uploadedUrl = await uploadSingleFile(files[0]);
             setUploading(false);
+            if (uploadedUrl) {
+                setPreviewUrl(uploadedUrl);
+                onUploadComplete?.(uploadedUrl);
+                setValidationStatus("Upload complete!");
+                toast.success("Product image uploaded successfully");
+            }
+            return;
+        }
+
+        const remainingSlots = Math.max(0, maxImages - urls.length);
+        if (remainingSlots === 0) {
+            toast.error(`Maximum ${maxImages} photos allowed per product`);
+            return;
+        }
+
+        const toUpload = files.slice(0, remainingSlots);
+        if (files.length > remainingSlots) {
+            toast.warning(`Only uploading ${remainingSlots} photo(s) to stay within the ${maxImages}-photo limit.`);
+        }
+
+        setUploading(true);
+        let currentUrls = [...urls];
+        let uploadedCount = 0;
+
+        for (let i = 0; i < toUpload.length; i++) {
+            setUploadQueueLabel(`Uploading ${i + 1} of ${toUpload.length}...`);
+            const uploadedUrl = await uploadSingleFile(toUpload[i]);
+            if (uploadedUrl) {
+                currentUrls = [...currentUrls, uploadedUrl];
+                uploadedCount += 1;
+                setUrls(currentUrls);
+                onChangeUrls?.(currentUrls);
+                onUploadComplete?.(uploadedUrl);
+            }
+        }
+
+        setUploading(false);
+        setUploadQueueLabel(null);
+        if (inputRef.current) inputRef.current.value = "";
+
+        if (uploadedCount > 0) {
+            setValidationStatus(`${uploadedCount} photo${uploadedCount > 1 ? "s" : ""} uploaded!`);
+            toast.success(`${uploadedCount} product photo${uploadedCount > 1 ? "s" : ""} uploaded`);
         }
     };
 
@@ -172,14 +242,14 @@ export default function ImageUpload({ initialUrl, onUploadComplete, onImageRemov
         e.preventDefault();
         e.stopPropagation();
         setDragActive(false);
-        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-            processFile(e.dataTransfer.files[0]);
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            processFiles(e.dataTransfer.files);
         }
     };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files && e.target.files[0]) {
-            processFile(e.target.files[0]);
+        if (e.target.files && e.target.files.length > 0) {
+            processFiles(e.target.files);
         }
     };
 
@@ -190,13 +260,104 @@ export default function ImageUpload({ initialUrl, onUploadComplete, onImageRemov
         setErrorMsg(null);
         setValidationStatus(null);
         setProgress(0);
-        onImageRemove();
+        onImageRemove?.();
         if (inputRef.current) inputRef.current.value = "";
+    };
+
+    const handleRemoveAtIndex = (idx: number) => {
+        const next = urls.filter((_, i) => i !== idx);
+        setUrls(next);
+        onChangeUrls?.(next);
+    };
+
+    const handleSetPrimary = (idx: number) => {
+        if (idx === 0 || idx >= urls.length) return;
+        const next = [urls[idx], ...urls.filter((_, i) => i !== idx)];
+        setUrls(next);
+        onChangeUrls?.(next);
+        toast.success("Primary product photo updated");
     };
 
     return (
         <div className="space-y-3 w-full">
-            {previewUrl ? (
+            {multiple ? (
+                <div className="space-y-3">
+                    {urls.length > 0 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            {urls.map((imgUrl, idx) => (
+                                <div
+                                    key={`${imgUrl}-${idx}`}
+                                    className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 group h-32 flex items-center justify-center"
+                                >
+                                    <img
+                                        src={imgUrl}
+                                        alt={`Product photo ${idx + 1}`}
+                                        className="w-full h-full object-contain p-1.5"
+                                    />
+                                    {idx === 0 && (
+                                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-black uppercase tracking-wider shadow-sm">
+                                            Primary
+                                        </span>
+                                    )}
+                                    <div className="absolute inset-0 bg-slate-900/35 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 p-2">
+                                        {idx !== 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSetPrimary(idx)}
+                                                className="w-full bg-white hover:bg-emerald-50 text-slate-900 px-2 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 shadow-sm"
+                                            >
+                                                <Star className="h-3 w-3 text-emerald-600" /> Make Primary
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRemoveAtIndex(idx)}
+                                            className="w-full bg-rose-500 hover:bg-rose-600 text-white px-2 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 shadow-sm"
+                                        >
+                                            <X className="h-3 w-3" /> Remove
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {urls.length < maxImages && (
+                        <div
+                            onDragEnter={handleDrag}
+                            onDragOver={handleDrag}
+                            onDragLeave={handleDrag}
+                            onDrop={handleDrop}
+                            onClick={() => inputRef.current?.click()}
+                            className={`border-2 border-dashed rounded-2xl h-36 flex flex-col items-center justify-center p-5 text-center cursor-pointer transition-all duration-300 ${
+                                dragActive
+                                    ? "border-emerald-500 bg-emerald-50/40"
+                                    : errorMsg
+                                    ? "border-rose-300 bg-rose-50/20 hover:border-rose-400"
+                                    : "border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-slate-50"
+                            }`}
+                        >
+                            <input
+                                ref={inputRef}
+                                type="file"
+                                multiple
+                                className="hidden"
+                                onChange={handleFileChange}
+                                accept=".jpg,.jpeg,.png,.webp"
+                            />
+                            <div className="p-2.5 bg-white rounded-xl shadow-sm border border-slate-100 mb-2 text-slate-400">
+                                <UploadCloud className="h-5 w-5" />
+                            </div>
+                            <p className="text-xs font-bold text-slate-700">
+                                Drag & drop multiple photos, or <span className="text-emerald-600 underline font-extrabold">browse</span>
+                            </p>
+                            <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mt-0.5">
+                                {urls.length}/{maxImages} Photos · JPEG, PNG, WEBP (Max 5MB each)
+                            </p>
+                        </div>
+                    )}
+                </div>
+            ) : previewUrl ? (
                 <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 group flex items-center justify-center h-48 w-full transition-all duration-300">
                     <img 
                         src={previewUrl} 
@@ -258,7 +419,7 @@ export default function ImageUpload({ initialUrl, onUploadComplete, onImageRemov
             {uploading && (
                 <div className="space-y-1.5 w-full bg-slate-50 p-3 rounded-xl border border-slate-100">
                     <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                        <span>Uploading file...</span>
+                        <span>{uploadQueueLabel || "Uploading file..."}</span>
                         <span>{progress}%</span>
                     </div>
                     <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">

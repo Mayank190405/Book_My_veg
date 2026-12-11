@@ -277,8 +277,10 @@ export default function AdminProducts() {
             const tagsArray = tagsString.split(",").map(t => t.trim()).filter(t => t.length > 0);
             // Format data for Prisma nested creation/update if necessary
             // For now sending the direct state as we matched naming with schema
+            const cleanedImages = (editingProduct.images || []).filter((img: string) => img && img.trim().length > 0);
             const productData = {
                 ...editingProduct,
+                images: cleanedImages,
                 tags: tagsArray,
                 slug: editingProduct.name.toLowerCase().replace(/ /g, "-") + "-" + Date.now().toString().slice(-4)
             };
@@ -346,7 +348,7 @@ export default function AdminProducts() {
                                 sku: "",
                                 categoryId: "",
                                 description: "",
-                                images: [""],
+                                images: [],
                                 variants: [{ name: "Standard", weight: "1", weightUnit: "KG", price: "0", quantity: "0", threshold: "5" }],
                                 tags: []
                             });
@@ -756,7 +758,7 @@ export default function AdminProducts() {
                                             sku: "",
                                             categoryId: "",
                                             description: "",
-                                            images: [""],
+                                            images: [],
                                             variants: [{ name: "Standard", weight: "1", weightUnit: "KG", price: "0", quantity: "0", threshold: "5" }],
                                             tags: []
                                         });
@@ -862,18 +864,12 @@ export default function AdminProducts() {
                                         </select>
                                     </div>
                                     <div className="space-y-2 md:col-span-2">
-                                        <Label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Product Photo</Label>
+                                        <Label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Product Photos (Multiple Allowed)</Label>
                                         <ImageUpload
-                                            initialUrl={editingProduct?.images?.[0] || ""}
-                                            onUploadComplete={(url) => {
-                                                const imgs = [...(editingProduct?.images || [])];
-                                                imgs[0] = url;
-                                                setEditingProduct({ ...editingProduct, images: imgs });
-                                            }}
-                                            onImageRemove={() => {
-                                                const imgs = [...(editingProduct?.images || [])];
-                                                imgs[0] = "";
-                                                setEditingProduct({ ...editingProduct, images: imgs });
+                                            multiple
+                                            initialUrls={(editingProduct?.images || []).filter(Boolean)}
+                                            onChangeUrls={(urls) => {
+                                                setEditingProduct({ ...editingProduct, images: urls });
                                             }}
                                         />
                                     </div>
