@@ -72,7 +72,7 @@ export default function SeamlessUpiSheet({
                 setCollectSent(true);
                 toast.success(`UPI request sent to ${vpa.trim()}`);
             } else {
-                toast.error("Collect mode unavailable right now");
+                toast.error(res.message || "Collect mode unavailable right now");
             }
         } catch (err: unknown) {
             toast.error(err instanceof Error ? err.message : "Failed to send UPI request");
