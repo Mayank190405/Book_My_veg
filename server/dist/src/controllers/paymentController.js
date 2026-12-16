@@ -686,7 +686,7 @@ const settleDuesForCustomer = (userId, amount, transactionId, metadata, preferre
 });
 exports.settleDuesForCustomer = settleDuesForCustomer;
 const completeOrderPayment = (orderId, paymentDetails) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b, _c, _d, _e, _f;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     let resolvedOrderId = orderId;
     if (orderId && !orderId.startsWith("DUE_") && !orderId.startsWith("SET_") && !orderId.startsWith("SETTLE_")) {
         resolvedOrderId = orderId.replace(/_\d{3,}$/, "");
@@ -1017,13 +1017,26 @@ const completeOrderPayment = (orderId, paymentDetails) => __awaiter(void 0, void
                 yield (0, orderController_1.syncCustomerTotalDue)(existing.userId, tx);
             }
         }));
-        // ── Real-time Notification for Logistics & Driver Portal ─────────
+        // ── Real-time Notification for Logistics, Driver & POS Biller ─────
         try {
             (0, io_1.getIo)().emit("OP_NEW_ORDER", {
                 id: orderId,
                 status: "CONFIRMED",
                 timestamp: new Date()
             });
+            if (existing.channel === "WEB") {
+                (0, io_1.getIo)().emit("WEB_NEW_ORDER", {
+                    id: resolvedOrderId,
+                    locationId: existing.locationId,
+                    channel: existing.channel,
+                    totalAmount: Number(existing.totalAmount || 0),
+                    customerName: ((_f = existing.user) === null || _f === void 0 ? void 0 : _f.name) || "Website Customer",
+                    customerPhone: ((_g = existing.user) === null || _g === void 0 ? void 0 : _g.phone) || "",
+                    paymentMethod: paymentDetails.payment_method_type || "ONLINE",
+                    isDelivery: existing.isDelivery,
+                    createdAt: new Date()
+                });
+            }
             (0, io_1.getIo)().emit("order:updated", {
                 orderId: resolvedOrderId,
                 isPaid: true,
@@ -1054,7 +1067,7 @@ const completeOrderPayment = (orderId, paymentDetails) => __awaiter(void 0, void
         }
         // Track trending (non-critical)
         try {
-            const locationId = ((_f = existing.shippingAddress) === null || _f === void 0 ? void 0 : _f.locationId) || "global";
+            const locationId = ((_h = existing.shippingAddress) === null || _h === void 0 ? void 0 : _h.locationId) || "global";
             yield (0, productController_1.trackTrendingOnOrder)(existing.items.map((i) => ({ productId: i.productId, quantity: i.quantity })), locationId);
         }
         catch (e) {

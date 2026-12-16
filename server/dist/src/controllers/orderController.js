@@ -117,6 +117,27 @@ const createOrder = (req, res, next) => __awaiter(void 0, void 0, void 0, functi
             paymentMetadata }, orderParams));
         // Schedule auto-cancel
         yield (0, autoCancelQueue_1.scheduleOrderAutoCancel)(order.id);
+        // Notify POS billers immediately for confirmed website orders (e.g. COD)
+        if (order.channel === "WEB" && order.status === "CONFIRMED") {
+            try {
+                const cust = yield prisma_1.default.user.findUnique({
+                    where: { id: userId },
+                    select: { name: true, phone: true }
+                });
+                (0, io_1.getIo)().emit("WEB_NEW_ORDER", {
+                    id: order.id,
+                    locationId: order.locationId,
+                    channel: order.channel,
+                    totalAmount: Number(order.totalAmount || 0),
+                    customerName: (cust === null || cust === void 0 ? void 0 : cust.name) || "Website Customer",
+                    customerPhone: (cust === null || cust === void 0 ? void 0 : cust.phone) || "",
+                    paymentMethod: orderParams.paymentMethod || "COD",
+                    isDelivery: order.isDelivery,
+                    createdAt: order.createdAt || new Date()
+                });
+            }
+            catch (_) { }
+        }
         logger_1.default.info("Order created", { orderId: order.id, userId });
         res.status(201).json(order);
     }

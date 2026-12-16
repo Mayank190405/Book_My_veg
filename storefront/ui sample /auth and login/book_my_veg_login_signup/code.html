@@ -1,0 +1,284 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Book My Veg — Login &amp; Signup</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#C25A0A',
+        'on-accent': '#090909',
+        'accent-container': '#FFF1E0',
+        'on-accent-container': '#7A3600',
+        'veg-indicator': '#0E6B33',
+        'light-primary': '#005123',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0E6B33',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#46664B',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D6FAD7',
+        'light-on-secondary-container': '#19371F',
+        'light-tertiary': '#7B2839',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#FFD9DD',
+        'light-on-tertiary-container': '#400012',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F6FBF2',
+        'light-on-background': '#181D18',
+        'light-surface': '#F6FBF2',
+        'light-surface-dim': '#D7DBD3',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F5ED',
+        'light-surface-container': '#EBEFE7',
+        'light-surface-container-high': '#E5EAE1',
+        'light-surface-container-highest': '#DFE4DC',
+        'light-on-surface': '#181D18',
+        'light-surface-variant': '#DBE6D8',
+        'light-on-surface-variant': '#3F493F',
+        'light-outline': '#6F7A6F',
+        'light-outline-variant': '#C3C8C0',
+        'light-inverse-surface': '#2D322C',
+        'light-inverse-on-surface': '#EEF2EA',
+        'light-inverse-primary': '#84D994',
+        'dark-primary': '#84D994',
+        'dark-on-primary': '#003917',
+        'dark-primary-container': '#0E6B33',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#ADCFAE',
+        'dark-on-secondary': '#19371F',
+        'dark-secondary-container': '#325037',
+        'dark-on-secondary-container': '#D6FAD7',
+        'dark-tertiary': '#FFB2BC',
+        'dark-on-tertiary': '#5F1225',
+        'dark-tertiary-container': '#993F50',
+        'dark-on-tertiary-container': '#FFC9CF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101510',
+        'dark-on-background': '#DFE4DC',
+        'dark-surface': '#101510',
+        'dark-surface-dim': '#101510',
+        'dark-surface-bright': '#363A35',
+        'dark-surface-container-lowest': '#0B0F0B',
+        'dark-surface-container-low': '#181D18',
+        'dark-surface-container': '#1C211C',
+        'dark-surface-container-high': '#262B26',
+        'dark-surface-container-highest': '#313631',
+        'dark-on-surface': '#DFE4DC',
+        'dark-surface-variant': '#3F493F',
+        'dark-on-surface-variant': '#BFC9BC',
+        'dark-outline': '#899488',
+        'dark-outline-variant': '#3F493F',
+        'dark-inverse-surface': '#DFE4DC',
+        'dark-inverse-on-surface': '#2D322C',
+        'dark-inverse-primary': '#116D34',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Instrument Sans"', 'sans-serif'],
+        'headline': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Alata"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-sm': ['17px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;family=Instrument+Sans:wght@500;600;700&amp;family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .bmv-press { transition: transform 120ms cubic-bezier(0.2, 0, 0, 1); }
+    .bmv-press:active { transform: scale(0.96); }
+    @media (prefers-reduced-motion: reduce) {
+      .bmv-press { transition: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="relative min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between overflow-hidden" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Staggered 1:1 Produce Grid with Soft Fade -->
+    <header class="relative w-full overflow-hidden pt-gutter-md">
+      <!-- Floating Back Button -->
+      <a href="../splash/Splash.html" aria-label="Back" class="bmv-press absolute top-gutter-lg left-page-margin z-20 inline-flex h-9 w-9 items-center justify-center rounded-full bg-light-surface-container-lowest border border-light-outline-variant/60 text-light-on-surface shadow-sm">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">chevron_left</span>
+      </a>
+
+      <div class="flex flex-col gap-gutter-sm px-gutter-sm">
+        <!-- Row 1 -->
+        <div class="grid grid-cols-3 gap-gutter-sm">
+          <div class="aspect-square rounded-xl bg-light-secondary-container/40 p-1.5 overflow-hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBRn8wPuE4H_8gFZ_kpdiNV6ETwepP1wsfYomGkDckKxWRLpZi3NUy2OzTFfcXoYkNNRBcSpdq7hmdtuKw6XQKIPuKPj3AIjZCuID45Lm9qHeKoeot49gyAE_qi2SF734zwKKRgCD-UeG8SAbjXL_PaSqS6eq9HYBSOzmVXJVjpF0Vh85FBOAf7XLmu7uAX4dc6dHEWrvtyldbDWcLrgynVVLnpjIE0ZNnTNqAUMf6EAxvAfCfPyfRd" alt="Desi Vine Tomatoes" class="h-full w-full rounded-lg object-cover">
+          </div>
+          <div class="aspect-square rounded-xl bg-light-secondary-container/40 p-1.5 overflow-hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCHHs3jjsaED4vSVajPpYMs5RffzgOSSUbaK5_RZVTOeFrenq7hNWm-iGyHpii74GYx9M4HKPVUK3T2WhfuWnJ7wxQo1o7D_W7KJFPqXTdl34vjyHKifvRxNZEDOfo3_L96cdz4DSAWvFwYayNgAWjwgTG5EhQzsdWVDAtsXSC8B86RtbA4CLgB8lm7DMWOrxwNLyVWo8M0hlYSlf8XvddmKBZEJt5-jrO2pf22BTlGqMkECQr_DI-3Nw" alt="Fresh Seasonal Fruits" class="h-full w-full rounded-lg object-cover">
+          </div>
+          <div class="aspect-square rounded-xl bg-light-secondary-container/40 p-1.5 overflow-hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBFSJAS3GfZu4P2aTHwY1gqkjF0-m3JHf1ZgUOBLyk9EqcUh9FU7jVJfKPfFigKyb72pCCIDBg8J8ehtwOtB3w1Y5XXzUwGqLr9lMnV3P2yXmbLY9P4EZYcLUk1yLBCItJ99jCFSSjKQTaXIPhazrwzLy2pL0IqRGQCYcRpcMb-QHZVSQ3x9hp-dZwLHHPmzDU3sYbPEVFpaaDsi7137vMoz9dHxsFxi-Fm4bslILjYA_DUnzfemoE" alt="Exotic Green Broccoli" class="h-full w-full rounded-lg object-cover">
+          </div>
+        </div>
+
+        <!-- Row 2 (Staggered 4-col feel) -->
+        <div class="grid grid-cols-4 gap-gutter-sm -mx-6">
+          <div class="aspect-square rounded-xl bg-light-secondary-container/40 p-1.5 overflow-hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCiLcgLaDB_A_zfsG1m4ALHf2dTjcWDAVoobulkqM-TGM1HOiN06yWZeGWdNT5g6j2CJYFySJZ0NTGldeYjsBfxNAtCfBPX0lW9OfEQk6Ze2sqDAoijNLMISaHY-DbFgbgAAXb9yUwRQLFxpTEBqyW1or5f_WmiLw5r-XPqUyvZKtrn3J2u7zSlk5weFKX77sIczqgQI8fQmdus3GaT4t7BY_EehnKTvHwKGxjWrHqBrGD2AIPuRmOGLA" alt="Fresh Coriander" class="h-full w-full rounded-lg object-cover">
+          </div>
+          <div class="aspect-square rounded-xl bg-light-secondary-container/40 p-1.5 overflow-hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBIYmn5ubZ8PBZDhLz5jQ7Ryl3oaG4KErOG3Fr5GNAmr3l6F5erxy8qjlQWns3x8f9BfumUdC1e4bMfdUpOhS50aFRzLGhPOnqDwKyVRvcxyTgrXbLG2LSsXuMnGqT78JIPCU23qTx5Bai5afn23MxQj876FwaXYsb9WMN3PbuYpPlA4XxR6YrZx4tIEX1bKHj8XG7dHLuPXIoSlngT8ScE7NcG1MsCriRGHBliJvUazK_fOb30" alt="Fresh Malai Paneer" class="h-full w-full rounded-lg object-cover">
+          </div>
+          <div class="aspect-square rounded-xl bg-light-secondary-container/40 p-1.5 overflow-hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDGb3mSlKTE3okINJbxmwhkoBn6UgwguYxASV0Cv3lfuu8pvtIXDPL_bPaHnGYDlgL0tc7J37a2n1ZET8gxIm-VwW0jCEz3Isajayi9v6zLKWcVDQ4f7fJH82-LeknnPQfjtRYSBfswC_jOdpnzig_EzvvC3U0hBVcvHDPIAT0QCD3NnC26HlPzENa-1NkGLtOE4rXUiehLfcE71VSmX_4MuyAxIFkygQB7lJ6vo6Z6VVbY2OnS5RXTvDBE" alt="Exotic Produce" class="h-full w-full rounded-lg object-cover">
+          </div>
+          <div class="aspect-square rounded-xl bg-light-secondary-container/40 p-1.5 overflow-hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDWfhBl_pmy20j24eCR709-caG0eK8ryKqIejPei8ObNiBsN7b-OCKzD9I7rHCtmr3m0Mal-7hibDeqRIQsSS37tTKqyQnDAhHYEhMIeKCozjGRf5nh5PQte3xDMksAtI5M64FhwViV6Tt2GTuThbHVzkPoVloG739Uxu--t7-ROJZqqLO3gGCqlQx2rkShEe2AJ_lucj879ELDwoVh75ibBcszXlQ9f1nuN4rSZhheXlKDwA416zaMUu4" alt="Root Vegetables" class="h-full w-full rounded-lg object-cover">
+          </div>
+        </div>
+
+        <!-- Row 3 (Faded into surface) -->
+        <div class="grid grid-cols-3 gap-gutter-sm opacity-45">
+          <div class="aspect-square rounded-xl bg-light-secondary-container/40 p-1.5 overflow-hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDdWHSntiRI7PPJTPJ960GdNaaIr753WrTUK9HH6jxufm135favAALrDK_5tZ2tSRIZsLOLZchTVIDDHRstJdOgFgnIMP-0JdQu0lQacU_5wMIX9RQm75NK8A_vBJqiAEGwo-4WWilsupDyFEHq_8_hgltWcpbJVUu2ObJjwjT69iEaVYzJGbswWheV2lrQRwzH752fPCpZM27e5fg19j_mjzaDdDAQmXyFV7G2RlLm4KdluIm8X3vAZQ" alt="Leafy Herbs" class="h-full w-full rounded-lg object-cover">
+          </div>
+          <div class="aspect-square rounded-xl bg-light-secondary-container/40 p-1.5 overflow-hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAzeSF89N6ZysJK1wFAUR9Ugir505mkKfOKGk1Iqed1EN_uUb0ZEH9n9N8sB5GbwO1-XZt5bs7wfl4yNsjwS004PoqTYmG52ZHw-NCfWJzEI90zkQK-r6WC70Hbscxi_2pP0D01xZ2ImW68Vp0YmarXTlT0CpJAE0lHfkttpySW67krXVz2a17frOdl6TZAwV9nYIHz9KafPur8nrqrqtMNdVkVxwiY7K2pxQEQlCJLyrIc1sLyXsPKpg" alt="Fresh Dairy" class="h-full w-full rounded-lg object-cover">
+          </div>
+          <div class="aspect-square rounded-xl bg-light-secondary-container/40 p-1.5 overflow-hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAnMn8FiL8ja6aWObMLL4oYQqzpsTmV6_T7clvFW2PHwiesc6VKgKmt61rM1zRZ8l4AK0470EOJJC7XpLGbf1W0ehUSODmMPJXKh55T22smO0W8NXdHE_pWxw8T4cm8ksQvPgxJVWqyvWk3IPt7Znn_1ZFk6WJD5stx5be530WSgHzQYVE3irQUtbxBPws7sFYZ5sMTbBS3jsayXCba0BxQnp4Gddx7LpeKK0MajgD4nrzrnvVmJqpa3_E" alt="Salad Greens" class="h-full w-full rounded-lg object-cover">
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Fade Overlay -->
+      <div class="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-light-surface via-light-surface/90 to-transparent" aria-hidden="true"></div>
+    </header>
+
+    <!-- Main Auth Block -->
+    <main class="relative z-10 -mt-10 flex-1 flex flex-col gap-gutter-lg px-page-margin pb-gutter-lg">
+      <!-- Centered Brand Logo + Headline -->
+      <div class="flex flex-col items-center text-center gap-gutter-xs">
+        <div class="h-20 w-20 rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/50 shadow-md p-1 flex items-center justify-center mb-gutter-xs overflow-hidden">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBaCRNEk7R8lNHeqAD7j-ASdFjqcr0DbJOQOIKSdQJf_99TPB6892Fq6VAiYujOlvYDXgiFgPW_KlAxq9CvKEaAytR0a9URDVJrgKidSrUc3Pxgh3ZXAyCBJuA1YxEDpUDrWFnq88wWgnZeRAlzl3OGmqF-v02yul__31Vc93Pid1kZ1NLRXsR5nSIGfytOpN8FYwtavUaY_hsJeIPb9TQopAz4UBflrBY9x9S8BP2FM5hZeZsa-P5FhPED" alt="Book My Veg" class="h-full w-full object-contain">
+        </div>
+        <h1 data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-light-on-surface tracking-tight text-balance">
+          Fresh produce, zero mandi drama
+        </h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+          Log in or sign up with WhatsApp OTP
+        </p>
+      </div>
+
+      <!-- Split Country Selector + Mobile Input + Continue CTA -->
+      <form class="flex flex-col gap-gutter-md">
+        <div class="flex items-stretch gap-gutter-sm">
+          <!-- Country Picker -->
+          <button type="button" aria-label="Select country code" class="bmv-press rounded-xl bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-md flex items-center gap-gutter-xs shrink-0 shadow-sm">
+            <svg class="h-3.5 w-5 rounded-sm border border-light-outline-variant/40" viewBox="0 0 24 16" aria-hidden="true">
+              <rect width="24" height="5.33" fill="#FF9933"></rect>
+              <rect y="5.33" width="24" height="5.34" fill="#FFFFFF"></rect>
+              <rect y="10.67" width="24" height="5.33" fill="#138808"></rect>
+              <circle cx="12" cy="8" r="1.8" fill="#000080"></circle>
+            </svg>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">arrow_drop_down</span>
+          </button>
+
+          <!-- Phone Input -->
+          <div class="flex-1 flex items-center gap-gutter-sm rounded-xl bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-md focus-within:border-light-primary shadow-sm">
+            <span data-design-text-token="label-lg" class="font-headline text-label-lg text-light-on-surface tabular-nums">+91</span>
+            <input id="login-phone" type="tel" maxlength="10" aria-label="Enter 10-digit mobile number" placeholder="Enter mobile number" class="w-full border-0 bg-transparent p-0 font-headline text-label-lg text-light-on-surface tabular-nums placeholder:text-light-on-surface-variant focus:ring-0">
+          </div>
+        </div>
+
+        <a href="../home/Home.html" class="bmv-press w-full rounded-xl bg-light-primary py-gutter-md px-gutter-lg text-center font-headline text-label-lg text-light-on-primary shadow-sm flex items-center justify-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chat</span>
+          <span>Send WhatsApp OTP</span>
+        </a>
+
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-center">
+          We&#39;ll send a verification code directly to your WhatsApp
+        </p>
+      </form>
+    </main>
+
+    <!-- Terms Footer -->
+    <footer class="px-page-margin py-gutter-md text-center">
+      <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+        By continuing, you agree to our
+        <a href="../account/Account.html" class="underline decoration-light-outline-variant underline-offset-2 text-light-on-surface">Terms of Service</a>
+        &amp;
+        <a href="../account/Account.html" class="underline decoration-light-outline-variant underline-offset-2 text-light-on-surface">Privacy Policy</a>
+      </p>
+    </footer>
+
+  </div>
+
+
+</body></html>

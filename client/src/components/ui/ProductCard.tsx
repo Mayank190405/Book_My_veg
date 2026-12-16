@@ -61,6 +61,7 @@ export default function ProductCard({
     const [adding, setAdding] = useState(false);
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [mounted, setMounted] = useState(false);
+    const [imgFailed, setImgFailed] = useState(false);
     const isNotified = useNotifyStore((state) => !!state.notifiedProducts[id]);
     const addNotification = useNotifyStore((state) => state.addNotification);
 
@@ -234,12 +235,13 @@ export default function ProductCard({
                 {/* Product Image Area with Veg icon & Wishlist */}
                 <div className="relative mb-1.5 aspect-square w-full overflow-hidden rounded-xl bg-slate-50 flex items-center justify-center p-1 sm:p-2">
                     <Link href={`/products/${id}`} aria-label={`View ${name}`} className="absolute inset-0 flex items-center justify-center">
-                        {images?.[0] ? (
+                        {images?.[0] && !imgFailed ? (
                             <Image
                                 src={images[0]}
                                 alt={name}
                                 fill
                                 sizes="(max-width: 600px) 33vw, (max-width: 1024px) 25vw, 200px"
+                                onError={() => setImgFailed(true)}
                                 className={cn("object-contain p-1 sm:p-2 transition-transform duration-300 group-hover:scale-105", isOutOfStock && "opacity-40 grayscale")}
                             />
                         ) : (

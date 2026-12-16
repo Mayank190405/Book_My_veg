@@ -10,7 +10,7 @@ import {
     Banknote, Smartphone, BookOpen, XCircle, Check, Package, Settings, SquarePen, Globe,
     ArrowLeft, Bell, Wallet, CheckCircle2, AlertCircle, ScanLine,
     Power, PowerOff, RefreshCw, MessageCircle, Send, Layers, Loader2,
-    Store, Truck
+    Store, Truck, Volume2, VolumeX
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { logout } from "@/services/authService";
 import { useRouter } from "next/navigation";
 import QRScanner from "@/components/ui/qr-scanner";
 import { saveShiftDenominations, getShiftDenominations, clearShiftDenominations } from "@/lib/indexedDB";
+import { initSocket } from "@/services/socketService";
 
 const DENOMINATIONS = [500, 200, 100, 50, 20, 10, 5, 2, 1];
 
@@ -177,6 +178,123 @@ export default function POSOperator() {
 
     // Customer form
     const [customerFormData, setCustomerFormData] = useState({ id: "", name: "", phone: "", email: "", address: "" });
+
+    // Website Order Loud Notifications for POS Biller
+    const [incomingWebOrders, setIncomingWebOrders] = useState<any[]>([]);
+    const [webOrderAlarmMuted, setWebOrderAlarmMuted] = useState(false);
+    const audioCtxRef = useRef<AudioContext | null>(null);
+
+    const playLoudWebOrderAlarm = useCallback(() => {
+        try {
+            const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+            if (!AudioCtx) return;
+            if (!audioCtxRef.current) {
+                audioCtxRef.current = new AudioCtx();
+            }
+            const ctx = audioCtxRef.current;
+            if (ctx.state === "suspended") {
+                ctx.resume().catch(() => null);
+            }
+
+            // Double-ring loud 3-note ascending chime (880Hz -> 1108Hz -> 1318Hz)
+            const playBurst = (offsetSec: number) => {
+                const freqs = [880, 1108.73, 1318.51];
+                freqs.forEach((freq, idx) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = "triangle";
+                    osc.frequency.setValueAtTime(freq, ctx.currentTime + offsetSec + idx * 0.14);
+
+                    gain.gain.setValueAtTime(0.001, ctx.currentTime + offsetSec + idx * 0.14);
+                    gain.gain.exponentialRampToValueAtTime(0.95, ctx.currentTime + offsetSec + idx * 0.14 + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + offsetSec + idx * 0.14 + 0.35);
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime + offsetSec + idx * 0.14);
+                    osc.stop(ctx.currentTime + offsetSec + idx * 0.14 + 0.38);
+                });
+            };
+
+            playBurst(0);
+            playBurst(0.55);
+        } catch {
+            // Ignore audio errors if browser blocks before first gesture
+        }
+    }, []);
+
+    // Unlock Web Audio API on first biller interaction
+    useEffect(() => {
+        const unlockAudio = () => {
+            try {
+                const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+                if (AudioCtx && !audioCtxRef.current) {
+                    audioCtxRef.current = new AudioCtx();
+                }
+                if (audioCtxRef.current?.state === "suspended") {
+                    audioCtxRef.current.resume().catch(() => null);
+                }
+                if (typeof Notification !== "undefined" && Notification.permission === "default") {
+                    Notification.requestPermission().catch(() => null);
+                }
+            } catch {
+                // ignore
+            }
+        };
+        window.addEventListener("pointerdown", unlockAudio, { once: true });
+        window.addEventListener("keydown", unlockAudio, { once: true });
+        return () => {
+            window.removeEventListener("pointerdown", unlockAudio);
+            window.removeEventListener("keydown", unlockAudio);
+        };
+    }, []);
+
+    // Listen for live website orders on Socket.io
+    useEffect(() => {
+        const roomId = user?.locationId || user?.id || "pos_biller";
+        const socket = initSocket(roomId);
+
+        const handleWebOrder = (payload: any) => {
+            if (!payload?.id) return;
+            // Scope to this store when locationId is present on both
+            if (payload.locationId && user?.locationId && payload.locationId !== user.locationId) {
+                return;
+            }
+            setIncomingWebOrders(prev => {
+                if (prev.some(o => o.id === payload.id)) return prev;
+                return [payload, ...prev];
+            });
+            if (!webOrderAlarmMuted) {
+                playLoudWebOrderAlarm();
+            }
+            toast.success(`New Website Order #${String(payload.id).slice(0, 8).toUpperCase()} — ₹${Number(payload.totalAmount || 0).toLocaleString()}`, {
+                duration: 8000
+            });
+            if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+                try {
+                    new Notification("New Website Order!", {
+                        body: `${payload.customerName || "Customer"} • ₹${Number(payload.totalAmount || 0).toLocaleString()} (${payload.paymentMethod || "WEB"})`
+                    });
+                } catch {
+                    // ignore
+                }
+            }
+        };
+
+        socket.on("WEB_NEW_ORDER", handleWebOrder);
+        return () => {
+            socket.off("WEB_NEW_ORDER", handleWebOrder);
+        };
+    }, [user?.locationId, user?.id, webOrderAlarmMuted, playLoudWebOrderAlarm]);
+
+    // Repeat loud alarm every 3 seconds until biller acknowledges
+    useEffect(() => {
+        if (incomingWebOrders.length === 0 || webOrderAlarmMuted) return;
+        const interval = setInterval(() => {
+            playLoudWebOrderAlarm();
+        }, 3000);
+        return () => clearInterval(interval);
+    }, [incomingWebOrders.length, webOrderAlarmMuted, playLoudWebOrderAlarm]);
 
     // Payment
     const [paymentMethod, setPaymentMethod] = useState("CASH");
@@ -1926,6 +2044,29 @@ export default function POSOperator() {
                         <MessageCircle className="h-3.5 w-3.5 text-white" />
                         WhatsApp Reminders
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            const nextMuted = !webOrderAlarmMuted;
+                            setWebOrderAlarmMuted(nextMuted);
+                            if (!nextMuted) {
+                                playLoudWebOrderAlarm();
+                                toast.success("Website order loud alarm ON");
+                            } else {
+                                toast.info("Website order alarm muted");
+                            }
+                        }}
+                        className={cn(
+                            "h-8 px-2.5 rounded text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-md active:scale-95",
+                            webOrderAlarmMuted
+                                ? "bg-slate-700 text-slate-300 hover:bg-slate-600"
+                                : "bg-amber-500 hover:bg-amber-600 text-slate-950"
+                        )}
+                        title={webOrderAlarmMuted ? "Unmute website order alarm" : "Website order loud alarm active (click to mute)"}
+                    >
+                        {webOrderAlarmMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                        <span>{webOrderAlarmMuted ? "Muted" : "Web Alert"}</span>
+                    </button>
                     {suspendedBills.length > 0 && (
                         <div className="relative">
                             <button className="px-3 h-8 bg-orange-500 text-white text-[10px] font-bold rounded flex items-center gap-1.5">
@@ -3591,6 +3732,73 @@ export default function POSOperator() {
                                 </tbody>
                             </table>
                         )}
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* ── LOUD WEBSITE ORDER ALERT DIALOG ── */}
+            <Dialog open={incomingWebOrders.length > 0} onOpenChange={(open) => { if (!open) setIncomingWebOrders([]); }}>
+                <DialogContent className="sm:max-w-lg w-[94vw] rounded-3xl bg-white border-4 border-amber-500 shadow-2xl p-6">
+                    <DialogHeader>
+                        <DialogTitle className="text-xl font-black text-slate-900 flex items-center gap-2.5">
+                            <span className="h-9 w-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center animate-bounce">
+                                <Bell className="h-5 w-5" />
+                            </span>
+                            New Website Order Received ({incomingWebOrders.length})
+                        </DialogTitle>
+                        <DialogDescription className="text-xs font-bold text-slate-500">
+                            A customer just placed an order on the website. Acknowledge to silence the alarm.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-3 max-h-[45vh] overflow-y-auto my-2">
+                        {incomingWebOrders.map((ord) => (
+                            <div key={ord.id} className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-xs font-black font-mono text-slate-900">
+                                            #{String(ord.id).slice(0, 8).toUpperCase()}
+                                        </span>
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-600 text-white">
+                                            {ord.paymentMethod || "WEB"}
+                                        </span>
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-white border border-slate-200 text-slate-700">
+                                            {ord.isDelivery ? "Delivery" : "Pickup"}
+                                        </span>
+                                    </div>
+                                    <p className="text-sm font-black text-slate-900 mt-1 truncate">
+                                        {ord.customerName || "Website Customer"}
+                                    </p>
+                                    {ord.customerPhone && (
+                                        <p className="text-xs font-mono text-slate-600">{ord.customerPhone}</p>
+                                    )}
+                                </div>
+                                <div className="text-right shrink-0">
+                                    <p className="text-lg font-black text-emerald-700 tabular-nums">
+                                        ₹{Number(ord.totalAmount || 0).toLocaleString()}
+                                    </p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="flex items-center gap-3 pt-2">
+                        <Button
+                            onClick={() => setIncomingWebOrders([])}
+                            className="flex-1 h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg"
+                        >
+                            <CheckCircle2 className="h-4 w-4 mr-2" /> Acknowledge &amp; Silence Alarm
+                        </Button>
+                        <Button
+                            variant="outline"
+                            onClick={() => {
+                                setIncomingWebOrders([]);
+                                router.push("/admin/orders");
+                            }}
+                            className="h-12 px-4 rounded-xl font-bold text-xs"
+                        >
+                            View Orders
+                        </Button>
                     </div>
                 </DialogContent>
             </Dialog>

@@ -1135,13 +1135,26 @@ export const completeOrderPayment = async (orderId: string, paymentDetails: any)
             }
         });
 
-        // ── Real-time Notification for Logistics & Driver Portal ─────────
+        // ── Real-time Notification for Logistics, Driver & POS Biller ─────
         try {
             getIo().emit("OP_NEW_ORDER", {
                 id: orderId,
                 status: "CONFIRMED",
                 timestamp: new Date()
             });
+            if (existing.channel === "WEB") {
+                getIo().emit("WEB_NEW_ORDER", {
+                    id: resolvedOrderId,
+                    locationId: existing.locationId,
+                    channel: existing.channel,
+                    totalAmount: Number(existing.totalAmount || 0),
+                    customerName: existing.user?.name || "Website Customer",
+                    customerPhone: existing.user?.phone || "",
+                    paymentMethod: paymentDetails.payment_method_type || "ONLINE",
+                    isDelivery: existing.isDelivery,
+                    createdAt: new Date()
+                });
+            }
             getIo().emit("order:updated", {
                 orderId: resolvedOrderId,
                 isPaid: true,

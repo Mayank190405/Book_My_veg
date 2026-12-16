@@ -148,8 +148,29 @@ export default function ProductDetailPage() {
         });
     };
 
+    const productJsonLd = {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        name: product.name,
+        image: images,
+        description: product.description || `Fresh ${product.name} delivered from Book My Veg.`,
+        sku: product.sku || product.id,
+        offers: {
+            "@type": "Offer",
+            priceCurrency: "INR",
+            price: Number(finalPrice || 0).toFixed(2),
+            availability: isOutOfStock
+                ? "https://schema.org/OutOfStock"
+                : "https://schema.org/InStock",
+        },
+    };
+
     return (
         <div className="mx-auto min-h-screen w-full max-w-7xl bg-white pb-32 text-[#17251e]">
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+            />
             <header className="flex items-center justify-between border-b border-[#e5ebe7] px-4 py-3 sm:px-6">
                 <button aria-label="Go back" onClick={() => router.back()} className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-[#f4f8f3]"><ArrowLeft className="h-5 w-5" /></button>
                 <div className="flex items-center gap-2">

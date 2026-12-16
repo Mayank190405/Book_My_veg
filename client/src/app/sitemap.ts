@@ -1,108 +1,61 @@
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from "next";
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
-
-const BASE_URL = 'https://bookmyveg.co.in';
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+export const revalidate = 3600; // Re-generate sitemap every hour
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-    const staticUrls = [
-        { url: `${BASE_URL}/`, lastModified: new Date(), changeFrequency: 'daily' as const, priority: 1.0 },
-        { url: `${BASE_URL}/products`, lastModified: new Date(), changeFrequency: 'daily' as const, priority: 0.9 },
-        { url: `${BASE_URL}/categories`, lastModified: new Date(), changeFrequency: 'weekly' as const, priority: 0.8 },
-        { url: `${BASE_URL}/privacy`, lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.5 },
-        { url: `${BASE_URL}/terms`, lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.5 },
-        { url: `${BASE_URL}/exchange-policy`, lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.5 },
-        { url: `${BASE_URL}/payment-flow`, lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.5 },
-        { url: `${BASE_URL}/contact`, lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.6 },
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://bookmyveg.co.in").replace(/\/+$/, "");
+    const internalApi = (process.env.INTERNAL_SERVER_URL || "http://localhost:5000").replace(/\/+$/, "");
+    const now = new Date();
+
+    const staticRoutes: MetadataRoute.Sitemap = [
+        { url: `${siteUrl}/`, lastModified: now, changeFrequency: "daily", priority: 1.0 },
+        { url: `${siteUrl}/products`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
+        { url: `${siteUrl}/categories`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
+        { url: `${siteUrl}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
+        { url: `${siteUrl}/returns`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
+        { url: `${siteUrl}/exchange-policy`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
+        { url: `${siteUrl}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
+        { url: `${siteUrl}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
     ];
 
-    let dynamicUrls: MetadataRoute.Sitemap = [];
     try {
-        const res = await fetch(`${API_URL}/locations/seo-data`, { next: { revalidate: 3600 } });
-        if (res.ok) {
-            const data = await res.json();
-            const locations = data.locations || [];
-            const categories = data.categories || [];
-            const products = data.products || [];
-            const popularSearches = data.popularSearches || [];
-            const uniqueCities = data.uniqueCities || [];
-            const uniquePincodes = data.uniquePincodes || [];
+        const [catRes, prodRes] = await Promise.all([
+            fetch(`${internalApi}/api/v1/categories`, { next: { revalidate: 3600 } }).catch(() => null),
+            fetch(`${internalApi}/api/v1/products?limit=500`, { next: { revalidate: 3600 } }).catch(() => null),
+        ]);
 
-            // 1. Store location PSEO URLs
-            locations.forEach((store: any) => {
-                dynamicUrls.push({
-                    url: `${BASE_URL}/products?store=${store.slug}`,
-                    lastModified: new Date(),
-                    changeFrequency: 'daily' as const,
-                    priority: 0.7,
-                });
-            });
-
-            // 2. Category PSEO URLs
-            categories.forEach((cat: any) => {
-                dynamicUrls.push({
-                    url: `${BASE_URL}/category/${cat.id}`,
-                    lastModified: new Date(),
-                    changeFrequency: 'weekly' as const,
+        const categoryRoutes: MetadataRoute.Sitemap = [];
+        if (catRes && catRes.ok) {
+            const catJson = await catRes.json();
+            const categories = Array.isArray(catJson) ? catJson : (catJson?.data || []);
+            for (const cat of categories) {
+                if (!cat?.id) continue;
+                categoryRoutes.push({
+                    url: `${siteUrl}/category/${cat.id}`,
+                    lastModified: cat.updatedAt ? new Date(cat.updatedAt) : now,
+                    changeFrequency: "daily",
                     priority: 0.8,
                 });
-
-                // Category X Store combinations
-                locations.forEach((store: any) => {
-                    dynamicUrls.push({
-                        url: `${BASE_URL}/category/${cat.id}?store=${store.slug}`,
-                        lastModified: new Date(),
-                        changeFrequency: 'weekly' as const,
-                        priority: 0.7,
-                    });
-                });
-            });
-
-            // 3. Product PSEO URLs
-            products.forEach((prod: any) => {
-                dynamicUrls.push({
-                    url: `${BASE_URL}/products/${prod.id}`,
-                    lastModified: new Date(prod.updatedAt || prod.createdAt || Date.now()),
-                    changeFrequency: 'daily' as const,
-                    priority: 0.8,
-                });
-            });
-
-            // 4. Customer Addresses: Local City Landing PSEO URLs
-            uniqueCities.forEach((city: any) => {
-                dynamicUrls.push({
-                    url: `${BASE_URL}/products?city=${encodeURIComponent(city)}`,
-                    lastModified: new Date(),
-                    changeFrequency: 'weekly' as const,
-                    priority: 0.7,
-                });
-            });
-
-            // 5. Customer Addresses: Local Pincode Landing PSEO URLs
-            uniquePincodes.forEach((pincode: any) => {
-                dynamicUrls.push({
-                    url: `${BASE_URL}/products?pincode=${pincode}`,
-                    lastModified: new Date(),
-                    changeFrequency: 'weekly' as const,
-                    priority: 0.7,
-                });
-            });
-
-            // 6. Popular Searches PSEO URLs
-            popularSearches.forEach((query: string) => {
-                dynamicUrls.push({
-                    url: `${BASE_URL}/search?q=${encodeURIComponent(query)}`,
-                    lastModified: new Date(),
-                    changeFrequency: 'weekly' as const,
-                    priority: 0.6,
-                });
-            });
+            }
         }
-    } catch (err) {
-        console.warn('Skipping programmatic sitemap generation during static build:', err instanceof Error ? err.message : err);
-    }
 
-    return [...staticUrls, ...dynamicUrls];
+        const productRoutes: MetadataRoute.Sitemap = [];
+        if (prodRes && prodRes.ok) {
+            const prodJson = await prodRes.json();
+            const products = Array.isArray(prodJson) ? prodJson : (prodJson?.data || []);
+            for (const prod of products) {
+                if (!prod?.id) continue;
+                productRoutes.push({
+                    url: `${siteUrl}/products/${prod.id}`,
+                    lastModified: prod.updatedAt ? new Date(prod.updatedAt) : now,
+                    changeFrequency: "daily",
+                    priority: 0.7,
+                });
+            }
+        }
+
+        return [...staticRoutes, ...categoryRoutes, ...productRoutes];
+    } catch {
+        return staticRoutes;
+    }
 }

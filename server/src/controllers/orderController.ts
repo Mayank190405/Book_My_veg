@@ -114,6 +114,27 @@ export const createOrder = async (req: AuthenticatedRequest, res: Response, next
         // Schedule auto-cancel
         await scheduleOrderAutoCancel(order.id);
 
+        // Notify POS billers immediately for confirmed website orders (e.g. COD)
+        if (order.channel === "WEB" && order.status === "CONFIRMED") {
+            try {
+                const cust = await prisma.user.findUnique({
+                    where: { id: userId },
+                    select: { name: true, phone: true }
+                });
+                getIo().emit("WEB_NEW_ORDER", {
+                    id: order.id,
+                    locationId: order.locationId,
+                    channel: order.channel,
+                    totalAmount: Number(order.totalAmount || 0),
+                    customerName: cust?.name || "Website Customer",
+                    customerPhone: cust?.phone || "",
+                    paymentMethod: orderParams.paymentMethod || "COD",
+                    isDelivery: order.isDelivery,
+                    createdAt: order.createdAt || new Date()
+                });
+            } catch (_) { }
+        }
+
         logger.info("Order created", { orderId: order.id, userId });
         res.status(201).json(order);
     } catch (error) {
