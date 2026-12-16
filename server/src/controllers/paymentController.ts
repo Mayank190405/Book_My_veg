@@ -2806,9 +2806,9 @@ export const initiateSeamlessUpi = async (req: AuthenticatedRequest, res: Respon
         const baseUrl = env === "prod" ? "https://pay.easebuzz.in" : "https://testpay.easebuzz.in";
         const origin = process.env.CLIENT_URL || "https://bookmyveg.co.in";
         const callbackUrl = `${origin.replace(/\/$/, "")}/api/v1/payments/easebuzz/callback`;
-        const txnid = `BMV${order.id.replace(/-/g, "").slice(0, 14).toUpperCase()}`;
+        const txnid = `${order.id}_${Date.now().toString().slice(-6)}`;
         const amountStr = amount.toFixed(2);
-        const productInfo = `Order ${txnid}`.replace(/[^a-zA-Z0-9 ]/g, "").trim() || "Fresh Produce";
+        const productInfo = `Order ${order.id}`.replace(/[^a-zA-Z0-9 ]/g, "").trim() || "Fresh Produce";
         const firstname = (order.user?.name || "Customer").replace(/[^a-zA-Z0-9 ]/g, "").trim() || "Customer";
         const email = order.user?.email || "customer@bookmyveg.co.in";
         const phone = sanitizePhone(order.user?.phone || "9999999999");
@@ -2829,8 +2829,6 @@ export const initiateSeamlessUpi = async (req: AuthenticatedRequest, res: Respon
             furl: callbackUrl,
             hash,
             request_flow: "SEAMLESS",
-            show_payment_mode: "UPI",
-            payment_mode: "UPI",
         });
 
         const initRes = await axios.post(`${baseUrl}/payment/initiateLink`, initForm.toString(), {
