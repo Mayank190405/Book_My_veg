@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { fetchLocationsSSR, fetchProductsSSR } from "@/lib/api";
 import CheckoutClient from "@/components/CheckoutClient";
 
-export const revalidate = 120;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
     title: "Checkout",

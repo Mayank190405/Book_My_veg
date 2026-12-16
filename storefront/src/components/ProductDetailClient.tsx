@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import {
     ArrowLeft,
     Heart,
@@ -11,6 +11,10 @@ import {
     Plus,
     Minus,
     MapPin,
+    ChevronLeft,
+    ChevronRight,
+    Expand,
+    X,
 } from "lucide-react";
 import {
     StoreLocation,
@@ -45,11 +49,21 @@ export default function ProductDetailClient({
     locations?: StoreLocation[];
 }) {
     const router = useRouter();
-    const images = product.images?.filter(Boolean) || [];
+    const images = useMemo(
+        () =>
+            (product.images || []).filter(
+                (u): u is string => typeof u === "string" && u.trim().length > 0
+            ),
+        [product.images]
+    );
     const [selectedImg, setSelectedImg] = useState(0);
     const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
-    const [imgError, setImgError] = useState(false);
+    const [failedImgs, setFailedImgs] = useState<Record<number, boolean>>({});
+    const [lightboxOpen, setLightboxOpen] = useState(false);
     const [mounted, setMounted] = useState(false);
+
+    const galleryRef = useRef<HTMLDivElement>(null);
+    const lightboxGalleryRef = useRef<HTMLDivElement>(null);
 
     const { items, addItem, updateQuantity } = useCartStore();
     const hasHydrated = useUserStore((s) => s._hasHydrated);
@@ -60,6 +74,60 @@ export default function ProductDetailClient({
     useEffect(() => {
         setMounted(true);
     }, []);
+
+    const scrollToImage = useCallback(
+        (index: number) => {
+            const clamped = Math.max(0, Math.min(index, images.length - 1));
+            setSelectedImg(clamped);
+            if (galleryRef.current) {
+                galleryRef.current.scrollTo({
+                    left: clamped * galleryRef.current.clientWidth,
+                    behavior: "smooth",
+                });
+            }
+            if (lightboxOpen && lightboxGalleryRef.current) {
+                lightboxGalleryRef.current.scrollTo({
+                    left: clamped * lightboxGalleryRef.current.clientWidth,
+                    behavior: "smooth",
+                });
+            }
+        },
+        [images.length, lightboxOpen]
+    );
+
+    const handleGalleryScroll = useCallback(
+        (el: HTMLDivElement) => {
+            if (!el.clientWidth) return;
+            const idx = Math.round(el.scrollLeft / el.clientWidth);
+            if (idx >= 0 && idx < images.length && idx !== selectedImg) {
+                setSelectedImg(idx);
+            }
+        },
+        [images.length, selectedImg]
+    );
+
+    useEffect(() => {
+        if (!lightboxOpen) return;
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+
+        if (lightboxGalleryRef.current) {
+            lightboxGalleryRef.current.scrollLeft =
+                selectedImg * lightboxGalleryRef.current.clientWidth;
+        }
+
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setLightboxOpen(false);
+            else if (e.key === "ArrowLeft") scrollToImage(selectedImg - 1);
+            else if (e.key === "ArrowRight") scrollToImage(selectedImg + 1);
+        };
+        window.addEventListener("keydown", onKeyDown);
+
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            window.removeEventListener("keydown", onKeyDown);
+        };
+    }, [lightboxOpen, selectedImg, scrollToImage]);
 
     const { activeStore, distanceText } = useMemo(() => {
         const webStores = locations.filter((s) => s.isWebsiteEnabled !== false);
@@ -189,27 +257,113 @@ export default function ProductDetailClient({
             </header>
 
             <div className="px-4 pt-3 pb-8 space-y-5">
-                {/* Hero Image + Thumbnails */}
+                {/* Hero Image Gallery + Thumbnails */}
                 <div>
-                    <div className="relative aspect-square w-full overflow-hidden rounded-3xl bg-[#EBEFE7] flex items-center justify-center shadow-2xs">
-                        {images[selectedImg] && !imgError ? (
-                            <img
-                                src={images[selectedImg]}
-                                alt={product.name}
-                                onError={() => setImgError(true)}
-                                className="h-full w-full object-cover"
-                            />
+                    <div className="relative aspect-square w-full overflow-hidden rounded-3xl bg-[#EBEFE7] shadow-2xs">
+                        {images.length > 0 ? (
+                            <div
+                                ref={galleryRef}
+                                onScroll={(e) => handleGalleryScroll(e.currentTarget)}
+                                className="flex h-full w-full snap-x snap-mandatory overflow-x-auto no-scrollbar scroll-smooth"
+                            >
+                                {images.map((img, i) => (
+                                    <div
+                                        key={`${img}-${i}`}
+                                        onClick={() => setLightboxOpen(true)}
+                                        className="relative flex h-full w-full shrink-0 snap-center items-center justify-center cursor-zoom-in"
+                                    >
+                                        {!failedImgs[i] ? (
+                                            <img
+                                                src={img}
+                                                alt={`${product.name}${images.length > 1 ? ` (${i + 1}/${images.length})` : ""}`}
+                                                onError={() =>
+                                                    setFailedImgs((prev) => ({ ...prev, [i]: true }))
+                                                }
+                                                draggable={false}
+                                                className="h-full w-full object-cover select-none"
+                                            />
+                                        ) : (
+                                            <Leaf className="h-16 w-16 text-emerald-500/40" />
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
                         ) : (
-                            <Leaf className="h-16 w-16 text-emerald-500/40" />
+                            <div className="flex h-full w-full items-center justify-center">
+                                <Leaf className="h-16 w-16 text-emerald-500/40" />
+                            </div>
                         )}
 
                         {distanceText && (
-                            <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/92 backdrop-blur-xs px-2.5 py-1 font-display text-[11px] font-bold text-[#005123] shadow-2xs">
+                            <span className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/92 backdrop-blur-xs px-2.5 py-1 font-display text-[11px] font-bold text-[#005123] shadow-2xs">
                                 <MapPin className="h-3 w-3" /> {distanceText}
                             </span>
                         )}
 
-                        <span className="absolute right-3 bottom-3 flex h-5 w-5 items-center justify-center rounded-[4px] border border-[#0E6B33] bg-white">
+                        {/* Photo counter & Expand button */}
+                        {images.length > 0 && (
+                            <div className="absolute right-3 top-3 flex items-center gap-1.5">
+                                {images.length > 1 && (
+                                    <span className="pointer-events-none rounded-full bg-black/55 backdrop-blur-xs px-2.5 py-1 font-display text-[11px] font-bold text-white tabular-nums">
+                                        {selectedImg + 1} / {images.length}
+                                    </span>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setLightboxOpen(true)}
+                                    aria-label="View fullscreen photos"
+                                    className="flex h-7 w-7 items-center justify-center rounded-full bg-white/90 backdrop-blur-xs text-[#181D18] shadow-2xs active:scale-95 transition-transform"
+                                >
+                                    <Expand className="h-3.5 w-3.5" />
+                                </button>
+                            </div>
+                        )}
+
+                        {/* Prev / Next arrows for multi-photo */}
+                        {images.length > 1 && selectedImg > 0 && (
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    scrollToImage(selectedImg - 1);
+                                }}
+                                aria-label="Previous photo"
+                                className="absolute left-2.5 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-white/88 backdrop-blur-xs text-[#181D18] shadow-sm active:scale-95 transition-transform"
+                            >
+                                <ChevronLeft className="h-4 w-4" />
+                            </button>
+                        )}
+                        {images.length > 1 && selectedImg < images.length - 1 && (
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    scrollToImage(selectedImg + 1);
+                                }}
+                                aria-label="Next photo"
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full bg-white/88 backdrop-blur-xs text-[#181D18] shadow-sm active:scale-95 transition-transform"
+                            >
+                                <ChevronRight className="h-4 w-4" />
+                            </button>
+                        )}
+
+                        {/* Dot indicators */}
+                        {images.length > 1 && (
+                            <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 rounded-full bg-black/35 backdrop-blur-xs px-2.5 py-1">
+                                {images.map((_, i) => (
+                                    <span
+                                        key={i}
+                                        className={`h-1.5 rounded-full transition-all ${
+                                            selectedImg === i
+                                                ? "w-4 bg-white"
+                                                : "w-1.5 bg-white/55"
+                                        }`}
+                                    />
+                                ))}
+                            </div>
+                        )}
+
+                        <span className="pointer-events-none absolute right-3 bottom-3 flex h-5 w-5 items-center justify-center rounded-[4px] border border-[#0E6B33] bg-white">
                             <span className="h-2.5 w-2.5 rounded-full bg-[#0E6B33]" />
                         </span>
                     </div>
@@ -220,15 +374,28 @@ export default function ProductDetailClient({
                                 <button
                                     key={`${img}-${i}`}
                                     type="button"
-                                    onClick={() => {
-                                        setImgError(false);
-                                        setSelectedImg(i);
-                                    }}
+                                    onClick={() => scrollToImage(i)}
+                                    aria-label={`View photo ${i + 1}`}
                                     className={`h-16 w-16 shrink-0 overflow-hidden rounded-2xl border-2 bg-[#EBEFE7] transition-all ${
-                                        selectedImg === i ? "border-[#005123]" : "border-transparent"
+                                        selectedImg === i
+                                            ? "border-[#005123] scale-[1.03] shadow-2xs"
+                                            : "border-transparent opacity-75 hover:opacity-100"
                                     }`}
                                 >
-                                    <img src={img} alt="" className="h-full w-full object-cover" />
+                                    {!failedImgs[i] ? (
+                                        <img
+                                            src={img}
+                                            alt=""
+                                            onError={() =>
+                                                setFailedImgs((prev) => ({ ...prev, [i]: true }))
+                                            }
+                                            className="h-full w-full object-cover"
+                                        />
+                                    ) : (
+                                        <div className="flex h-full w-full items-center justify-center">
+                                            <Leaf className="h-5 w-5 text-emerald-500/40" />
+                                        </div>
+                                    )}
                                 </button>
                             ))}
                         </div>
@@ -401,6 +568,113 @@ export default function ProductDetailClient({
                     )}
                 </div>
             </div>
+
+            {/* Fullscreen Lightbox Gallery */}
+            {lightboxOpen && images.length > 0 && (
+                <div
+                    className="fixed inset-0 z-50 flex flex-col justify-between bg-black/95 text-white bmv-fade-in"
+                    onClick={() => setLightboxOpen(false)}
+                >
+                    <div
+                        className="flex items-center justify-between px-4 pt-4 pb-2"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="min-w-0">
+                            <p className="truncate font-display text-[14px] font-bold">
+                                {product.name}
+                            </p>
+                            {images.length > 1 && (
+                                <p className="text-[11px] text-white/70 tabular-nums">
+                                    Photo {selectedImg + 1} of {images.length}
+                                </p>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setLightboxOpen(false)}
+                            aria-label="Close photo viewer"
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white active:scale-95 transition-transform"
+                        >
+                            <X className="h-5 w-5" />
+                        </button>
+                    </div>
+
+                    <div
+                        className="relative flex-1 flex items-center overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div
+                            ref={lightboxGalleryRef}
+                            onScroll={(e) => handleGalleryScroll(e.currentTarget)}
+                            className="flex h-full w-full snap-x snap-mandatory overflow-x-auto no-scrollbar scroll-smooth"
+                        >
+                            {images.map((img, i) => (
+                                <div
+                                    key={`lb-${img}-${i}`}
+                                    className="flex h-full w-full shrink-0 snap-center items-center justify-center p-4"
+                                >
+                                    {!failedImgs[i] ? (
+                                        <img
+                                            src={img}
+                                            alt={`${product.name} ${i + 1}`}
+                                            onError={() =>
+                                                setFailedImgs((prev) => ({ ...prev, [i]: true }))
+                                            }
+                                            draggable={false}
+                                            className="max-h-full max-w-full rounded-2xl object-contain select-none"
+                                        />
+                                    ) : (
+                                        <Leaf className="h-16 w-16 text-emerald-500/40" />
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+
+                        {images.length > 1 && selectedImg > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => scrollToImage(selectedImg - 1)}
+                                aria-label="Previous photo"
+                                className="absolute left-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-white/18 backdrop-blur-xs text-white hover:bg-white/28 active:scale-95 transition-all"
+                            >
+                                <ChevronLeft className="h-5 w-5" />
+                            </button>
+                        )}
+                        {images.length > 1 && selectedImg < images.length - 1 && (
+                            <button
+                                type="button"
+                                onClick={() => scrollToImage(selectedImg + 1)}
+                                aria-label="Next photo"
+                                className="absolute right-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-white/18 backdrop-blur-xs text-white hover:bg-white/28 active:scale-95 transition-all"
+                            >
+                                <ChevronRight className="h-5 w-5" />
+                            </button>
+                        )}
+                    </div>
+
+                    {images.length > 1 && (
+                        <div
+                            className="flex justify-center gap-2 px-4 pb-6 pt-2 overflow-x-auto no-scrollbar"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            {images.map((img, i) => (
+                                <button
+                                    key={`lb-thumb-${img}-${i}`}
+                                    type="button"
+                                    onClick={() => scrollToImage(i)}
+                                    className={`h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 transition-all ${
+                                        selectedImg === i
+                                            ? "border-white scale-105"
+                                            : "border-transparent opacity-55 hover:opacity-90"
+                                    }`}
+                                >
+                                    <img src={img} alt="" className="h-full w-full object-cover" />
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

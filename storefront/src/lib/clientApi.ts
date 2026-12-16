@@ -319,3 +319,34 @@ export async function calculateDeliveryCharge(payload: {
         body: JSON.stringify(payload),
     });
 }
+
+export interface SeamlessUpiResponse {
+    seamless: boolean;
+    mode?: "INTENT" | "COLLECT";
+    txnid?: string;
+    accessKey?: string;
+    amount?: number;
+    upiUri?: string | null;
+    qrData?: string | null;
+    message?: string;
+    iframe?: boolean;
+    key?: string;
+    env?: string;
+    paymentLink?: string;
+}
+
+export async function initiateSeamlessUpi(
+    orderId: string,
+    payload: { mode?: "INTENT" | "COLLECT"; upiId?: string } = { mode: "INTENT" }
+) {
+    return apiRequest<SeamlessUpiResponse>(`/payments/${orderId}/seamless-upi`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+    });
+}
+
+export async function fetchPaymentStatus(orderId: string) {
+    return apiRequest<{ isPaid?: boolean; paymentStatus?: string; status?: string }>(
+        `/payments/order-status/${orderId}`
+    );
+}

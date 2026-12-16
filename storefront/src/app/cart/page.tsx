@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { fetchLocationsSSR, fetchProductsSSR } from "@/lib/api";
 import CartClient from "@/components/CartClient";
 
-export const revalidate = 120;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
     title: "Shopping Cart",

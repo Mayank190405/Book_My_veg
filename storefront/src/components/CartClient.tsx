@@ -274,7 +274,11 @@ export default function CartClient({
                         </div>
 
                         {/* Recommended Products */}
-                        <RecommendedStrip products={recommendedProducts} title="Pair with your basket" />
+                        <RecommendedStrip
+                            products={recommendedProducts}
+                            title="Pair with your basket"
+                            distanceLabel={storeLabel}
+                        />
 
                         {/* Apply Coupon */}
                         <form

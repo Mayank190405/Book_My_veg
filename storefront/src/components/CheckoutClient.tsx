@@ -18,11 +18,12 @@ import {
     calculateDeliveryCharge,
     createOrder,
     DeliveryChargeQuote,
-    generatePaymentLink,
+    initiateSeamlessUpi,
 } from "@/lib/clientApi";
 import { useCartStore } from "@/store/useCartStore";
 import { useUserStore } from "@/store/useUserStore";
 import RecommendedStrip from "@/components/RecommendedStrip";
+import SeamlessUpiSheet from "@/components/SeamlessUpiSheet";
 import { toast } from "sonner";
 
 function haversineDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -60,6 +61,11 @@ export default function CheckoutClient({
     const [paymentMethod, setPaymentMethod] = useState<"ONLINE" | "COD">("ONLINE");
     const [placing, setPlacing] = useState(false);
     const [deliveryQuote, setDeliveryQuote] = useState<DeliveryChargeQuote | null>(null);
+    const [seamlessOrder, setSeamlessOrder] = useState<{
+        id: string;
+        amount: number;
+        upiUri: string | null;
+    } | null>(null);
 
     useEffect(() => {
         setMounted(true);
@@ -186,7 +192,15 @@ export default function CheckoutClient({
             });
 
             if (paymentMethod === "ONLINE") {
-                const payRes = await generatePaymentLink(order.id);
+                const payRes = await initiateSeamlessUpi(order.id, { mode: "INTENT" });
+                if (payRes?.seamless) {
+                    setSeamlessOrder({
+                        id: order.id,
+                        amount: finalTotal,
+                        upiUri: payRes.upiUri || null,
+                    });
+                    return;
+                }
                 if (payRes?.iframe && payRes?.accessKey) {
                     const triggerIframe = () => {
                         const EasebuzzCheckout = (window as unknown as {
@@ -428,7 +442,11 @@ export default function CheckoutClient({
                 </section>
 
                 {/* Recommended Add-ons */}
-                <RecommendedStrip products={recommendedProducts} title="Pair with your basket" />
+                <RecommendedStrip
+                    products={recommendedProducts}
+                    title="Pair with your basket"
+                    distanceLabel={distanceText || storeName}
+                />
 
                 {/* Detailed Order Summary */}
                 <section className="rounded-2xl border border-[#E5EAE1] bg-white p-4 space-y-3">
@@ -545,6 +563,20 @@ export default function CheckoutClient({
                     </span>
                 </button>
             </div>
+
+            <SeamlessUpiSheet
+                open={Boolean(seamlessOrder)}
+                orderId={seamlessOrder?.id || null}
+                amount={seamlessOrder?.amount || finalTotal}
+                upiUri={seamlessOrder?.upiUri || null}
+                onSuccess={(paidOrderId) => {
+                    setSeamlessOrder(null);
+                    clearCart();
+                    toast.success("Payment successful! Order confirmed.");
+                    router.push(`/payment/success?order_id=${paidOrderId}`);
+                }}
+                onClose={() => setSeamlessOrder(null)}
+            />
         </div>
     );
 }

@@ -7,6 +7,7 @@ import {
     handleWebhook, 
     getOrderStatus, 
     generatePaymentLink, 
+    initiateSeamlessUpi,
     handleEasebuzzCallback, 
     checkPaymentEligibility, 
     triggerEasebuzzSync, 
@@ -33,6 +34,7 @@ router.post("/wallet/verify", verifyWalletDeposit);
 router.get("/eligibility", checkPaymentEligibility);
 router.post("/initiate", initiatePayment);
 router.post("/:orderId/generate-link", generatePaymentLink);
+router.post("/:orderId/seamless-upi", initiateSeamlessUpi);
 router.post("/verify", verifyPayment);
 router.get("/order-status/:orderId", getOrderStatus);
 

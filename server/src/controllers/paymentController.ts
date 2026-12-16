@@ -2767,3 +2767,144 @@ export const getWalletDetails = async (req: AuthenticatedRequest, res: Response)
         return res.status(500).json({ message: "Failed to load wallet details" });
     }
 };
+
+/**
+ * POST /api/v1/payments/:orderId/seamless-upi
+ * Initiates Easebuzz Seamless UPI (Intent QR/Deep-link or Collect VPA) without showing Easebuzz UI.
+ * Automatically falls back to standard Easebuzz iframe if Seamless is not yet enabled on the merchant key.
+ */
+export const initiateSeamlessUpi = async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        const orderId = String(req.params.orderId);
+        const mode = String(req.body?.mode || "INTENT").toUpperCase() === "COLLECT" ? "COLLECT" : "INTENT";
+        const upiId = req.body?.upiId ? String(req.body.upiId).trim() : "";
+
+        if (mode === "COLLECT" && (!upiId || !upiId.includes("@"))) {
+            return res.status(400).json({ message: "Please enter a valid UPI ID (e.g. name@okicici)" });
+        }
+
+        const order = await prisma.order.findUnique({
+            where: { id: orderId },
+            include: { user: true },
+        });
+        if (!order) {
+            return res.status(404).json({ message: "Order not found" });
+        }
+
+        const amount = Number(order.totalAmount || 0);
+        if (amount <= 0) {
+            return res.status(400).json({ message: "Invalid order amount" });
+        }
+
+        const key = process.env.EASEBUZZ_KEY || process.env.EASEBUZZ_MERCHANT_KEY;
+        const salt = process.env.EASEBUZZ_SALT;
+        const env = process.env.EASEBUZZ_ENV || process.env.ENV || "test";
+        if (!key || !salt) {
+            return res.status(500).json({ message: "Easebuzz credentials not configured" });
+        }
+
+        const baseUrl = env === "prod" ? "https://pay.easebuzz.in" : "https://testpay.easebuzz.in";
+        const origin = process.env.CLIENT_URL || "https://bookmyveg.co.in";
+        const callbackUrl = `${origin.replace(/\/$/, "")}/api/v1/payments/easebuzz/callback`;
+        const txnid = `BMV${order.id.replace(/-/g, "").slice(0, 14).toUpperCase()}`;
+        const amountStr = amount.toFixed(2);
+        const productInfo = `Order ${txnid}`.replace(/[^a-zA-Z0-9 ]/g, "").trim() || "Fresh Produce";
+        const firstname = (order.user?.name || "Customer").replace(/[^a-zA-Z0-9 ]/g, "").trim() || "Customer";
+        const email = order.user?.email || "customer@bookmyveg.co.in";
+        const phone = sanitizePhone(order.user?.phone || "9999999999");
+
+        const hashSequence = `${key}|${txnid}|${amountStr}|${productInfo}|${firstname}|${email}|||||||||||${salt}`;
+        const hash = generateSha512(hashSequence);
+
+        // Step 1: Initiate link with request_flow = SEAMLESS
+        const initForm = new URLSearchParams({
+            key,
+            txnid,
+            amount: amountStr,
+            productinfo: productInfo,
+            firstname,
+            email,
+            phone,
+            surl: callbackUrl,
+            furl: callbackUrl,
+            hash,
+            request_flow: "SEAMLESS",
+            show_payment_mode: "UPI",
+            payment_mode: "UPI",
+        });
+
+        const initRes = await axios.post(`${baseUrl}/payment/initiateLink`, initForm.toString(), {
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            timeout: 15000,
+        });
+
+        if (!initRes.data || initRes.data.status !== 1 || !initRes.data.data) {
+            throw new Error(initRes.data?.error_desc || initRes.data?.data || "Easebuzz link initiation failed");
+        }
+
+        const accessKey = initRes.data.data;
+
+        // Step 2: Call Easebuzz Seamless Payment API
+        try {
+            const seamlessForm = new URLSearchParams({
+                access_key: accessKey,
+                payment_mode: "UPI",
+            });
+            if (mode === "COLLECT") {
+                seamlessForm.set("upi_va", upiId);
+            } else {
+                seamlessForm.set("request_mode", "INTENT");
+                seamlessForm.set("upi_qr", "true");
+            }
+
+            const seamlessRes = await axios.post(
+                `${baseUrl}/initiate_seamless_payment/`,
+                seamlessForm.toString(),
+                {
+                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                    timeout: 15000,
+                }
+            );
+
+            const sData = seamlessRes.data;
+            const upiUri =
+                sData?.qr_link ||
+                sData?.upi_intent_url ||
+                sData?.intent_url ||
+                (typeof sData?.link === "string" && sData.link.startsWith("upi://") ? sData.link : null);
+
+            if (sData?.status === true || sData?.status === 1 || upiUri) {
+                return res.status(200).json({
+                    seamless: true,
+                    mode,
+                    txnid,
+                    accessKey,
+                    amount,
+                    upiUri,
+                    qrData: sData?.qr_code || upiUri,
+                    message:
+                        mode === "COLLECT"
+                            ? `Payment request sent to ${upiId}`
+                            : "Scan QR or tap a UPI app to pay",
+                });
+            }
+
+            logger.warn(`[Easebuzz Seamless] Non-success response: ${JSON.stringify(sData)}`);
+        } catch (seamlessErr: any) {
+            logger.warn(`[Easebuzz Seamless] Falling back to standard iframe: ${seamlessErr.message}`);
+        }
+
+        // Graceful fallback if Easebuzz Seamless isn't enabled on merchant key yet
+        return res.status(200).json({
+            seamless: false,
+            iframe: true,
+            key,
+            accessKey,
+            env: env === "prod" ? "prod" : "test",
+            paymentLink: `${baseUrl}/pay/${accessKey}`,
+        });
+    } catch (error: any) {
+        logger.error(`[Initiate Seamless UPI Error]: ${error.message}`);
+        return res.status(500).json({ message: error.message || "Failed to initiate UPI payment" });
+    }
+};
