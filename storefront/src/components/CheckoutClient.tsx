@@ -65,8 +65,7 @@ export default function CheckoutClient({
         id: string;
         amount: number;
         upiUri: string | null;
-        seamlessError?: string | null;
-        fallbackPaymentLink?: string | null;
+        error?: string | null;
     } | null>(null);
 
     useEffect(() => {
@@ -194,13 +193,22 @@ export default function CheckoutClient({
             });
 
             if (paymentMethod === "ONLINE") {
-                const payRes = await initiateSeamlessUpi(order.id, { mode: "INTENT" });
+                let upiUri: string | null = null;
+                let seamlessErr: string | null = null;
+                try {
+                    const payRes = await initiateSeamlessUpi(order.id, { mode: "INTENT" });
+                    upiUri = payRes?.upiUri || null;
+                } catch (upiErr: unknown) {
+                    seamlessErr =
+                        upiErr instanceof Error
+                            ? upiErr.message
+                            : "Could not generate UPI app link";
+                }
                 setSeamlessOrder({
                     id: order.id,
                     amount: finalTotal,
-                    upiUri: payRes?.upiUri || null,
-                    seamlessError: payRes?.seamless ? null : payRes?.seamlessError || null,
-                    fallbackPaymentLink: payRes?.paymentLink || null,
+                    upiUri,
+                    error: seamlessErr,
                 });
                 return;
             }
@@ -523,8 +531,7 @@ export default function CheckoutClient({
                 orderId={seamlessOrder?.id || null}
                 amount={seamlessOrder?.amount || finalTotal}
                 upiUri={seamlessOrder?.upiUri || null}
-                seamlessError={seamlessOrder?.seamlessError || null}
-                fallbackPaymentLink={seamlessOrder?.fallbackPaymentLink || null}
+                seamlessError={seamlessOrder?.error || null}
                 onSuccess={(paidOrderId) => {
                     setSeamlessOrder(null);
                     clearCart();

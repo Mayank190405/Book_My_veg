@@ -2897,15 +2897,12 @@ export const initiateSeamlessUpi = async (req: AuthenticatedRequest, res: Respon
             logger.warn(`[Easebuzz Seamless] Falling back: ${seamlessErrorReason}`);
         }
 
-        // Graceful fallback if Easebuzz Seamless isn't enabled on merchant key yet
-        return res.status(200).json({
+        // No iframe or hosted Easebuzz redirect — pure seamless UPI only
+        return res.status(400).json({
             seamless: false,
-            seamlessError: seamlessErrorReason,
-            iframe: true,
-            key,
-            accessKey,
-            env: env === "prod" ? "prod" : "test",
-            paymentLink: `${baseUrl}/pay/${accessKey}`,
+            message:
+                seamlessErrorReason ||
+                "Seamless UPI is not enabled on this merchant key yet. Please enable Easebuzz Seamless UPI or try UPI ID.",
         });
     } catch (error: any) {
         logger.error(`[Initiate Seamless UPI Error]: ${error.message}`);

@@ -11,7 +11,6 @@ export default function SeamlessUpiSheet({
     amount,
     upiUri: initialUpiUri,
     seamlessError,
-    fallbackPaymentLink,
     onSuccess,
     onClose,
 }: {
@@ -20,7 +19,6 @@ export default function SeamlessUpiSheet({
     amount: number;
     upiUri: string | null;
     seamlessError?: string | null;
-    fallbackPaymentLink?: string | null;
     onSuccess: (orderId: string) => void;
     onClose: () => void;
 }) {
@@ -165,40 +163,51 @@ export default function SeamlessUpiSheet({
                                     Scan with GPay, PhonePe, Paytm, or BHIM
                                 </p>
                                 {upiUri && (
-                                    <a
-                                        href={upiUri}
-                                        className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#005123] py-3 font-display text-[13px] font-bold text-white shadow-sm"
-                                    >
-                                        <span>Open UPI App</span>
-                                        <ArrowRight className="h-4 w-4" />
-                                    </a>
+                                    <div className="space-y-2.5 pt-1">
+                                        <a
+                                            href={upiUri}
+                                            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#005123] py-3 font-display text-[13px] font-bold text-white shadow-sm"
+                                        >
+                                            <span>Open UPI App</span>
+                                            <ArrowRight className="h-4 w-4" />
+                                        </a>
+                                        <div className="grid grid-cols-4 gap-1.5">
+                                            {[
+                                                { label: "GPay", scheme: "tez://upi/pay?" },
+                                                { label: "PhonePe", scheme: "phonepe://pay?" },
+                                                { label: "Paytm", scheme: "paytmmp://pay?" },
+                                                { label: "BHIM", scheme: "upi://pay?" },
+                                            ].map((app) => {
+                                                const query = upiUri.includes("?")
+                                                    ? upiUri.split("?")[1]
+                                                    : "";
+                                                return (
+                                                    <a
+                                                        key={app.label}
+                                                        href={query ? `${app.scheme}${query}` : upiUri}
+                                                        className="rounded-xl border border-[#D5DCD2] bg-[#F6FBF2] py-2 text-center font-display text-[11px] font-bold text-[#181D18] hover:border-[#005123]"
+                                                    >
+                                                        {app.label}
+                                                    </a>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
                                 )}
                             </>
                         ) : (
                             <div className="py-4 space-y-3">
                                 <p className="text-[12px] text-[#3F493F]">
-                                    {seamlessError
-                                        ? `Seamless QR unavailable (${seamlessError}).`
-                                        : "Use the Enter UPI ID tab to pay directly via your UPI handle."}
+                                    {seamlessError || "Use the Enter UPI ID tab to pay directly via your UPI handle."}
                                 </p>
-                                <div className="flex flex-col gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setTab("vpa")}
-                                        className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#005123] py-2.5 font-display text-[13px] font-bold text-white shadow-sm"
-                                    >
-                                        <span>Pay with UPI ID</span>
-                                        <ArrowRight className="h-4 w-4" />
-                                    </button>
-                                    {fallbackPaymentLink && (
-                                        <a
-                                            href={fallbackPaymentLink}
-                                            className="inline-flex w-full items-center justify-center rounded-full border border-[#D5DCD2] bg-[#F6FBF2] py-2.5 font-display text-[12px] font-semibold text-[#181D18]"
-                                        >
-                                            Continue to Hosted UPI Checkout
-                                        </a>
-                                    )}
-                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setTab("vpa")}
+                                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#005123] py-2.5 font-display text-[13px] font-bold text-white shadow-sm"
+                                >
+                                    <span>Pay with UPI ID</span>
+                                    <ArrowRight className="h-4 w-4" />
+                                </button>
                             </div>
                         )}
                     </div>
