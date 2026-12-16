@@ -2888,10 +2888,19 @@ export const initiateSeamlessUpi = async (req: AuthenticatedRequest, res: Respon
                 });
             }
 
-            seamlessErrorReason = sData?.msg_desc || sData?.error_desc || sData?.message || "Easebuzz Seamless API returned non-success";
-            logger.warn(`[Easebuzz Seamless] Non-success response: ${JSON.stringify(sData)}`);
+            seamlessErrorReason =
+                sData?.msg_desc ||
+                sData?.error_desc ||
+                sData?.message ||
+                (typeof sData?.data === "string" ? sData.data : undefined) ||
+                sData?.msg ||
+                sData?.error ||
+                (typeof sData === "string"
+                    ? "Easebuzz returned HTML instead of JSON (Seamless API likely not enabled on merchant key)"
+                    : "Easebuzz Seamless API returned non-success");
+            logger.warn(`[Easebuzz Seamless] Non-success response: ${typeof sData === "string" ? sData.slice(0, 300) : JSON.stringify(sData)}`);
         } catch (seamlessErr: any) {
-            seamlessErrorReason = seamlessErr?.response?.data?.msg_desc || seamlessErr?.message || "Easebuzz Seamless request failed";
+            seamlessErrorReason = seamlessErr?.response?.data?.msg_desc || seamlessErr?.response?.data?.message || seamlessErr?.message || "Easebuzz Seamless request failed";
             logger.warn(`[Easebuzz Seamless] Falling back: ${seamlessErrorReason}`);
         }
 
