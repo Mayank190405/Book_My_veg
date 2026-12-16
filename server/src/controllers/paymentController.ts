@@ -2906,18 +2906,47 @@ export const initiateSeamlessUpi = async (req: AuthenticatedRequest, res: Respon
 
         // Temporary fallback while Easebuzz Seamless is being enabled on merchant key:
         // 1) If MERCHANT_UPI_ID / UPI_VPA is set, generate direct UPI intent/QR
-        // 2) Always return paymentLink so the user can explicitly tap "Pay via Easebuzz UPI"
+        // 2) Generate a FRESH standard access_key (since the seamless one was consumed above) for "Pay via Easebuzz UPI"
         const merchantUpiId = (process.env.MERCHANT_UPI_ID || process.env.UPI_VPA || "").trim();
         const merchantName = (process.env.MERCHANT_NAME || "Book My Veg").trim();
         const directUpiUri = merchantUpiId
             ? `upi://pay?pa=${encodeURIComponent(merchantUpiId)}&pn=${encodeURIComponent(merchantName)}&am=${amountStr}&tr=${encodeURIComponent(order.id)}&tn=${encodeURIComponent(`Order ${order.id}`)}&cu=INR`
             : null;
 
+        let fallbackPaymentLink: string | null = null;
+        try {
+            const fbTxnid = `${order.id}_${(Date.now() + 1).toString().slice(-6)}`;
+            const fbHashSeq = `${key}|${fbTxnid}|${amountStr}|${productInfo}|${firstname}|${email}|||||||||||${salt}`;
+            const fbHash = generateSha512(fbHashSeq);
+            const fbForm = new URLSearchParams({
+                key,
+                txnid: fbTxnid,
+                amount: amountStr,
+                productinfo: productInfo,
+                firstname,
+                email,
+                phone,
+                surl: callbackUrl,
+                furl: callbackUrl,
+                hash: fbHash,
+                show_payment_mode: "UPI",
+            });
+            const fbRes = await axios.post(`${baseUrl}/payment/initiateLink`, fbForm.toString(), {
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                timeout: 15000,
+            });
+            if (fbRes.data?.status === 1 && fbRes.data?.data) {
+                fallbackPaymentLink = `${baseUrl}/pay/${fbRes.data.data}`;
+            }
+        } catch (fbErr: any) {
+            logger.warn(`[Easebuzz Fallback Link] Failed: ${fbErr.message}`);
+        }
+
         return res.status(200).json({
             seamless: false,
             upiUri: directUpiUri,
             isDirectVpa: Boolean(directUpiUri),
-            paymentLink: `${baseUrl}/pay/${accessKey}`,
+            paymentLink: fallbackPaymentLink,
             message:
                 seamlessErrorReason ||
                 "Seamless UPI is not enabled on this merchant key yet.",
