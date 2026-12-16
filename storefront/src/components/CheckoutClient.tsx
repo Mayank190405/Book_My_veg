@@ -65,6 +65,8 @@ export default function CheckoutClient({
         id: string;
         amount: number;
         upiUri: string | null;
+        paymentLink?: string | null;
+        isDirectVpa?: boolean;
         error?: string | null;
     } | null>(null);
 
@@ -194,10 +196,17 @@ export default function CheckoutClient({
 
             if (paymentMethod === "ONLINE") {
                 let upiUri: string | null = null;
+                let paymentLink: string | null = null;
+                let isDirectVpa = false;
                 let seamlessErr: string | null = null;
                 try {
                     const payRes = await initiateSeamlessUpi(order.id, { mode: "INTENT" });
                     upiUri = payRes?.upiUri || null;
+                    paymentLink = payRes?.paymentLink || null;
+                    isDirectVpa = Boolean(payRes?.isDirectVpa);
+                    if (!payRes?.seamless && !upiUri) {
+                        seamlessErr = payRes?.message || null;
+                    }
                 } catch (upiErr: unknown) {
                     seamlessErr =
                         upiErr instanceof Error
@@ -208,6 +217,8 @@ export default function CheckoutClient({
                     id: order.id,
                     amount: finalTotal,
                     upiUri,
+                    paymentLink,
+                    isDirectVpa,
                     error: seamlessErr,
                 });
                 return;
@@ -531,6 +542,8 @@ export default function CheckoutClient({
                 orderId={seamlessOrder?.id || null}
                 amount={seamlessOrder?.amount || finalTotal}
                 upiUri={seamlessOrder?.upiUri || null}
+                paymentLink={seamlessOrder?.paymentLink || null}
+                isDirectVpa={seamlessOrder?.isDirectVpa || false}
                 seamlessError={seamlessOrder?.error || null}
                 onSuccess={(paidOrderId) => {
                     setSeamlessOrder(null);

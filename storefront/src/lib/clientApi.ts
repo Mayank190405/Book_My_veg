@@ -328,6 +328,8 @@ export interface SeamlessUpiResponse {
     amount?: number;
     upiUri?: string | null;
     qrData?: string | null;
+    isDirectVpa?: boolean;
+    paymentLink?: string | null;
     message?: string;
 }
 

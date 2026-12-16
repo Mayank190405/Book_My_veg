@@ -10,6 +10,8 @@ export default function SeamlessUpiSheet({
     orderId,
     amount,
     upiUri: initialUpiUri,
+    paymentLink,
+    isDirectVpa,
     seamlessError,
     onSuccess,
     onClose,
@@ -18,6 +20,8 @@ export default function SeamlessUpiSheet({
     orderId: string | null;
     amount: number;
     upiUri: string | null;
+    paymentLink?: string | null;
+    isDirectVpa?: boolean;
     seamlessError?: string | null;
     onSuccess: (orderId: string) => void;
     onClose: () => void;
@@ -192,22 +196,50 @@ export default function SeamlessUpiSheet({
                                                 );
                                             })}
                                         </div>
+                                        {isDirectVpa && (
+                                            <p className="text-[11px] text-[#3F493F]">
+                                                Direct Merchant UPI — share screenshot or order ID with the store if needed.
+                                            </p>
+                                        )}
+                                        {paymentLink && (
+                                            <a
+                                                href={paymentLink}
+                                                className="inline-flex w-full items-center justify-center rounded-full border border-[#D5DCD2] bg-[#F6FBF2] py-2.5 font-display text-[12px] font-semibold text-[#181D18]"
+                                            >
+                                                Pay via Easebuzz UPI
+                                            </a>
+                                        )}
                                     </div>
                                 )}
                             </>
                         ) : (
                             <div className="py-4 space-y-3">
                                 <p className="text-[12px] text-[#3F493F]">
-                                    {seamlessError || "Use the Enter UPI ID tab to pay directly via your UPI handle."}
+                                    {seamlessError || "Use the Enter UPI ID tab or Easebuzz UPI below to complete payment."}
                                 </p>
-                                <button
-                                    type="button"
-                                    onClick={() => setTab("vpa")}
-                                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#005123] py-2.5 font-display text-[13px] font-bold text-white shadow-sm"
-                                >
-                                    <span>Pay with UPI ID</span>
-                                    <ArrowRight className="h-4 w-4" />
-                                </button>
+                                <div className="flex flex-col gap-2">
+                                    {paymentLink && (
+                                        <a
+                                            href={paymentLink}
+                                            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#005123] py-2.5 font-display text-[13px] font-bold text-white shadow-sm"
+                                        >
+                                            <span>Pay via Easebuzz UPI</span>
+                                            <ArrowRight className="h-4 w-4" />
+                                        </a>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => setTab("vpa")}
+                                        className={`inline-flex w-full items-center justify-center gap-2 rounded-full py-2.5 font-display text-[13px] font-bold ${
+                                            paymentLink
+                                                ? "border border-[#D5DCD2] bg-[#F6FBF2] text-[#181D18]"
+                                                : "bg-[#005123] text-white shadow-sm"
+                                        }`}
+                                    >
+                                        <span>Pay with UPI ID</span>
+                                        <ArrowRight className="h-4 w-4" />
+                                    </button>
+                                </div>
                             </div>
                         )}
                     </div>

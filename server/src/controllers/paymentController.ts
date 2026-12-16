@@ -2904,12 +2904,23 @@ export const initiateSeamlessUpi = async (req: AuthenticatedRequest, res: Respon
             logger.warn(`[Easebuzz Seamless] Falling back: ${seamlessErrorReason}`);
         }
 
-        // No iframe or hosted Easebuzz redirect — pure seamless UPI only
-        return res.status(400).json({
+        // Temporary fallback while Easebuzz Seamless is being enabled on merchant key:
+        // 1) If MERCHANT_UPI_ID / UPI_VPA is set, generate direct UPI intent/QR
+        // 2) Always return paymentLink so the user can explicitly tap "Pay via Easebuzz UPI"
+        const merchantUpiId = (process.env.MERCHANT_UPI_ID || process.env.UPI_VPA || "").trim();
+        const merchantName = (process.env.MERCHANT_NAME || "Book My Veg").trim();
+        const directUpiUri = merchantUpiId
+            ? `upi://pay?pa=${encodeURIComponent(merchantUpiId)}&pn=${encodeURIComponent(merchantName)}&am=${amountStr}&tr=${encodeURIComponent(order.id)}&tn=${encodeURIComponent(`Order ${order.id}`)}&cu=INR`
+            : null;
+
+        return res.status(200).json({
             seamless: false,
+            upiUri: directUpiUri,
+            isDirectVpa: Boolean(directUpiUri),
+            paymentLink: `${baseUrl}/pay/${accessKey}`,
             message:
                 seamlessErrorReason ||
-                "Seamless UPI is not enabled on this merchant key yet. Please enable Easebuzz Seamless UPI or try UPI ID.",
+                "Seamless UPI is not enabled on this merchant key yet.",
         });
     } catch (error: any) {
         logger.error(`[Initiate Seamless UPI Error]: ${error.message}`);
