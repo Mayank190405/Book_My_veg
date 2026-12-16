@@ -2844,16 +2844,17 @@ export const initiateSeamlessUpi = async (req: AuthenticatedRequest, res: Respon
 
         const accessKey = initRes.data.data;
 
-        // Step 2: Call Easebuzz Seamless Payment API
+        // Step 2: Call Easebuzz Seamless Payment API (request_mode=SUVA returns JSON with qr_link / collect status)
+        let seamlessErrorReason: string | undefined;
         try {
             const seamlessForm = new URLSearchParams({
                 access_key: accessKey,
                 payment_mode: "UPI",
+                request_mode: "SUVA",
             });
             if (mode === "COLLECT") {
                 seamlessForm.set("upi_va", upiId);
             } else {
-                seamlessForm.set("request_mode", "INTENT");
                 seamlessForm.set("upi_qr", "true");
             }
 
@@ -2889,14 +2890,17 @@ export const initiateSeamlessUpi = async (req: AuthenticatedRequest, res: Respon
                 });
             }
 
+            seamlessErrorReason = sData?.msg_desc || sData?.error_desc || sData?.message || "Easebuzz Seamless API returned non-success";
             logger.warn(`[Easebuzz Seamless] Non-success response: ${JSON.stringify(sData)}`);
         } catch (seamlessErr: any) {
-            logger.warn(`[Easebuzz Seamless] Falling back to standard iframe: ${seamlessErr.message}`);
+            seamlessErrorReason = seamlessErr?.response?.data?.msg_desc || seamlessErr?.message || "Easebuzz Seamless request failed";
+            logger.warn(`[Easebuzz Seamless] Falling back: ${seamlessErrorReason}`);
         }
 
         // Graceful fallback if Easebuzz Seamless isn't enabled on merchant key yet
         return res.status(200).json({
             seamless: false,
+            seamlessError: seamlessErrorReason,
             iframe: true,
             key,
             accessKey,

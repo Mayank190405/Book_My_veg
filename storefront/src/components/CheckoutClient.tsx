@@ -65,6 +65,8 @@ export default function CheckoutClient({
         id: string;
         amount: number;
         upiUri: string | null;
+        seamlessError?: string | null;
+        fallbackPaymentLink?: string | null;
     } | null>(null);
 
     useEffect(() => {
@@ -193,62 +195,14 @@ export default function CheckoutClient({
 
             if (paymentMethod === "ONLINE") {
                 const payRes = await initiateSeamlessUpi(order.id, { mode: "INTENT" });
-                if (payRes?.seamless) {
-                    setSeamlessOrder({
-                        id: order.id,
-                        amount: finalTotal,
-                        upiUri: payRes.upiUri || null,
-                    });
-                    return;
-                }
-                if (payRes?.iframe && payRes?.accessKey) {
-                    const triggerIframe = () => {
-                        const EasebuzzCheckout = (window as unknown as {
-                            EasebuzzCheckout?: new (key?: string, env?: string) => {
-                                initiatePayment: (opts: {
-                                    access_key: string;
-                                    show_payment_mode?: string;
-                                    onResponse: (res: { status?: string }) => void;
-                                }) => void;
-                            };
-                        }).EasebuzzCheckout;
-                        if (EasebuzzCheckout) {
-                            const checkout = new EasebuzzCheckout(payRes.key, payRes.env);
-                            checkout.initiatePayment({
-                                access_key: payRes.accessKey!,
-                                show_payment_mode: "UPI",
-                                onResponse: (res) => {
-                                    if (res.status === "success") {
-                                        clearCart();
-                                        toast.success("Payment successful! Order confirmed.");
-                                        router.push(`/payment/success?order_id=${order.id}`);
-                                    } else {
-                                        toast.error("Payment cancelled or failed.");
-                                        router.push(`/payment/failed?order_id=${order.id}`);
-                                    }
-                                },
-                            });
-                        } else {
-                            toast.error("Payment gateway failed to load");
-                        }
-                    };
-
-                    if (!(window as unknown as { EasebuzzCheckout?: unknown }).EasebuzzCheckout) {
-                        const script = document.createElement("script");
-                        script.src =
-                            "https://ebz-static.s3.ap-south-1.amazonaws.com/easecheckout/v2.0.0/easebuzz-checkout-v2.min.js";
-                        script.async = true;
-                        script.onload = triggerIframe;
-                        document.body.appendChild(script);
-                    } else {
-                        triggerIframe();
-                    }
-                    return;
-                }
-                if (payRes?.paymentLink) {
-                    window.location.href = payRes.paymentLink;
-                    return;
-                }
+                setSeamlessOrder({
+                    id: order.id,
+                    amount: finalTotal,
+                    upiUri: payRes?.upiUri || null,
+                    seamlessError: payRes?.seamless ? null : payRes?.seamlessError || null,
+                    fallbackPaymentLink: payRes?.paymentLink || null,
+                });
+                return;
             }
 
             clearCart();
@@ -569,6 +523,8 @@ export default function CheckoutClient({
                 orderId={seamlessOrder?.id || null}
                 amount={seamlessOrder?.amount || finalTotal}
                 upiUri={seamlessOrder?.upiUri || null}
+                seamlessError={seamlessOrder?.seamlessError || null}
+                fallbackPaymentLink={seamlessOrder?.fallbackPaymentLink || null}
                 onSuccess={(paidOrderId) => {
                     setSeamlessOrder(null);
                     clearCart();

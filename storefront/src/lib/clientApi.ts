@@ -322,6 +322,7 @@ export async function calculateDeliveryCharge(payload: {
 
 export interface SeamlessUpiResponse {
     seamless: boolean;
+    seamlessError?: string;
     mode?: "INTENT" | "COLLECT";
     txnid?: string;
     accessKey?: string;
