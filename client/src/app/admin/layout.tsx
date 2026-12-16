@@ -30,7 +30,8 @@ import {
     MessageSquare,
     Key,
     Truck,
-    Sparkles
+    Sparkles,
+    Globe
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
@@ -67,6 +68,7 @@ const NAV_ITEMS = [
     { label: "Banners", icon: ImageIcon, href: "/admin/banners" },
     { label: "Users", icon: Users, href: "/admin/users" },
     { label: "Stores", icon: Store, href: "/admin/stores" },
+    { label: "Storefront Portal", icon: Globe, href: "/admin/storefront" },
     { label: "Manage Pages", icon: Settings, href: "/admin/policies" },
     { label: "API Console", icon: Key, href: "/admin/api-console" },
 ];
