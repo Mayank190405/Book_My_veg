@@ -45,6 +45,9 @@ export interface StoreLocation {
     isDeliveryEnabled?: boolean;
     isWebsiteEnabled?: boolean;
     isPickupEnabled?: boolean;
+    minOrderValue?: number | string | null;
+    deliveryFee?: number | string | null;
+    freeDeliveryAbove?: number | string | null;
 }
 
 export function getServerApiBase(): string {

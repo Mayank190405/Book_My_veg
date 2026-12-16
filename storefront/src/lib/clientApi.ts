@@ -289,3 +289,33 @@ export async function toggleProductVisibility(productId: string) {
         method: "PATCH",
     });
 }
+
+export interface DeliveryChargeQuote {
+    locationId: string;
+    locationName: string;
+    deliveryMode: "DELIVERY" | "PICKUP";
+    distanceKm: number | null;
+    deliveryRadius: number;
+    isDeliverable: boolean;
+    isFreeDelivery: boolean;
+    deliveryCharge: number;
+    baseDeliveryFee: number;
+    freeDeliveryAbove: number;
+    amountForFreeDelivery: number;
+    minOrderValue: number;
+    meetsMinOrder: boolean;
+    reason: string | null;
+}
+
+export async function calculateDeliveryCharge(payload: {
+    locationId?: string;
+    latitude?: number;
+    longitude?: number;
+    orderAmount: number;
+    deliveryMode?: "DELIVERY" | "PICKUP";
+}) {
+    return apiRequest<DeliveryChargeQuote>("/delivery-charges/calculate", {
+        method: "POST",
+        body: JSON.stringify(payload),
+    });
+}

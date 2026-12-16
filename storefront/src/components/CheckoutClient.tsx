@@ -14,7 +14,12 @@ import {
     Loader2,
 } from "lucide-react";
 import { StoreLocation, StoreProduct } from "@/lib/api";
-import { createOrder, generatePaymentLink } from "@/lib/clientApi";
+import {
+    calculateDeliveryCharge,
+    createOrder,
+    DeliveryChargeQuote,
+    generatePaymentLink,
+} from "@/lib/clientApi";
 import { useCartStore } from "@/store/useCartStore";
 import { useUserStore } from "@/store/useUserStore";
 import RecommendedStrip from "@/components/RecommendedStrip";
@@ -54,6 +59,7 @@ export default function CheckoutClient({
     const [instructions, setInstructions] = useState("");
     const [paymentMethod, setPaymentMethod] = useState<"ONLINE" | "COD">("ONLINE");
     const [placing, setPlacing] = useState(false);
+    const [deliveryQuote, setDeliveryQuote] = useState<DeliveryChargeQuote | null>(null);
 
     useEffect(() => {
         setMounted(true);
@@ -95,7 +101,41 @@ export default function CheckoutClient({
     const totalQty = items.reduce((s, i) => s + i.quantity, 0);
     const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
     const discount = couponCode === "FRESH20" && subtotal >= 100 ? 20 : 0;
-    const finalTotal = Math.max(0, subtotal - discount);
+
+    useEffect(() => {
+        if (!mounted || subtotal <= 0) {
+            setDeliveryQuote(null);
+            return;
+        }
+        let cancelled = false;
+        calculateDeliveryCharge({
+            locationId: activeStore?.id,
+            latitude: hasHydrated ? selectedAddress?.latitude : undefined,
+            longitude: hasHydrated ? selectedAddress?.longitude : undefined,
+            orderAmount: subtotal,
+            deliveryMode: "DELIVERY",
+        })
+            .then((q) => {
+                if (!cancelled) setDeliveryQuote(q);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [mounted, hasHydrated, subtotal, activeStore?.id, selectedAddress?.latitude, selectedAddress?.longitude]);
+
+    const fallbackFee = Number(activeStore?.deliveryFee || 0);
+    const fallbackFreeAbove = Number(activeStore?.freeDeliveryAbove || 0);
+    const fallbackMinOrder = Number(activeStore?.minOrderValue || 0);
+
+    const deliveryCharge = deliveryQuote
+        ? deliveryQuote.deliveryCharge
+        : fallbackFreeAbove > 0 && subtotal >= fallbackFreeAbove
+        ? 0
+        : fallbackFee;
+    const minOrderValue = deliveryQuote ? deliveryQuote.minOrderValue : fallbackMinOrder;
+    const meetsMinOrder = minOrderValue <= 0 || subtotal >= minOrderValue;
+    const finalTotal = Math.max(0, subtotal - discount + deliveryCharge);
 
     const storeName = activeStore?.name || "Book My Veg Store";
     const addrType = mounted && hasHydrated && selectedAddress?.type ? selectedAddress.type : "HOME";
@@ -116,6 +156,10 @@ export default function CheckoutClient({
             router.push("/");
             return;
         }
+        if (!meetsMinOrder) {
+            toast.error(`Minimum order value for delivery is ₹${minOrderValue}`);
+            return;
+        }
 
         setPlacing(true);
         try {
@@ -134,7 +178,7 @@ export default function CheckoutClient({
                     variantId: i.variantId,
                 })),
                 totalAmount: finalTotal,
-                deliveryCharge: 0,
+                deliveryCharge,
                 deliverySlot: deliveryMode === "scheduled" ? "Morning 7-9 AM" : "Express",
                 couponCode,
                 locationId: activeStore?.id,
@@ -438,7 +482,13 @@ export default function CheckoutClient({
                         )}
                         <div className="flex items-center justify-between">
                             <span>Delivery charge</span>
-                            <span className="font-bold text-[#005123]">FREE</span>
+                            {deliveryCharge === 0 ? (
+                                <span className="font-bold text-[#005123]">FREE</span>
+                            ) : (
+                                <span className="font-semibold text-[#181D18] tabular-nums">
+                                    ₹{deliveryCharge.toFixed(0)}
+                                </span>
+                            )}
                         </div>
                         <div className="flex items-center justify-between">
                             <span>Delivery mode</span>

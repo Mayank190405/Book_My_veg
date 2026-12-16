@@ -14,6 +14,7 @@ import {
     Zap,
 } from "lucide-react";
 import { StoreLocation, StoreProduct } from "@/lib/api";
+import { calculateDeliveryCharge, DeliveryChargeQuote } from "@/lib/clientApi";
 import { useCartStore } from "@/store/useCartStore";
 import { useUserStore } from "@/store/useUserStore";
 import RecommendedStrip from "@/components/RecommendedStrip";
@@ -48,6 +49,7 @@ export default function CartClient({
     const [couponInput, setCouponInput] = useState("");
     const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
     const [discount, setDiscount] = useState(0);
+    const [deliveryQuote, setDeliveryQuote] = useState<DeliveryChargeQuote | null>(null);
 
     useEffect(() => {
         setMounted(true);
@@ -88,7 +90,47 @@ export default function CartClient({
 
     const totalQty = items.reduce((s, i) => s + i.quantity, 0);
     const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
-    const finalTotal = Math.max(0, subtotal - discount);
+
+    useEffect(() => {
+        if (!mounted || subtotal <= 0) {
+            setDeliveryQuote(null);
+            return;
+        }
+        let cancelled = false;
+        calculateDeliveryCharge({
+            locationId: activeStore?.id,
+            latitude: hasHydrated ? selectedAddress?.latitude : undefined,
+            longitude: hasHydrated ? selectedAddress?.longitude : undefined,
+            orderAmount: subtotal,
+            deliveryMode: "DELIVERY",
+        })
+            .then((q) => {
+                if (!cancelled) setDeliveryQuote(q);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [mounted, hasHydrated, subtotal, activeStore?.id, selectedAddress?.latitude, selectedAddress?.longitude]);
+
+    const fallbackFee = Number(activeStore?.deliveryFee || 0);
+    const fallbackFreeAbove = Number(activeStore?.freeDeliveryAbove || 0);
+    const fallbackMinOrder = Number(activeStore?.minOrderValue || 0);
+
+    const deliveryCharge = deliveryQuote
+        ? deliveryQuote.deliveryCharge
+        : fallbackFreeAbove > 0 && subtotal >= fallbackFreeAbove
+        ? 0
+        : fallbackFee;
+    const minOrderValue = deliveryQuote ? deliveryQuote.minOrderValue : fallbackMinOrder;
+    const meetsMinOrder = minOrderValue <= 0 || subtotal >= minOrderValue;
+    const amountForFreeDelivery = deliveryQuote
+        ? deliveryQuote.amountForFreeDelivery
+        : fallbackFreeAbove > 0
+        ? Math.max(0, fallbackFreeAbove - subtotal)
+        : 0;
+
+    const finalTotal = Math.max(0, subtotal - discount + deliveryCharge);
     const storeLabel = distanceText || activeStore?.name || "Nashik Store";
 
     const handleApplyCoupon = (e: React.FormEvent) => {
@@ -133,7 +175,8 @@ export default function CartClient({
                 </div>
 
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#D6FAD7] px-3 py-1 font-display text-[11px] font-bold text-[#005123]">
-                    <Zap className="h-3 w-3" /> Free Delivery
+                    <Zap className="h-3 w-3" />{" "}
+                    {deliveryCharge === 0 ? "Free Delivery" : `Delivery ₹${deliveryCharge}`}
                 </span>
             </header>
 
@@ -272,6 +315,19 @@ export default function CartClient({
                             )}
                         </form>
 
+                        {/* Min Order / Free Delivery Threshold Notice */}
+                        {!meetsMinOrder && (
+                            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[12px] font-semibold text-amber-900">
+                                Minimum order value for delivery is ₹{minOrderValue}. Add ₹
+                                {(minOrderValue - subtotal).toFixed(0)} more to proceed.
+                            </div>
+                        )}
+                        {meetsMinOrder && amountForFreeDelivery > 0 && (
+                            <div className="rounded-2xl border border-[#005123]/20 bg-[#D6FAD7]/60 px-4 py-2.5 text-[12px] font-semibold text-[#005123]">
+                                Add ₹{amountForFreeDelivery.toFixed(0)} more to unlock FREE delivery!
+                            </div>
+                        )}
+
                         {/* Detailed Bill Summary */}
                         <div className="rounded-2xl border border-[#E5EAE1] bg-white p-4 space-y-3">
                             <div className="flex items-center justify-between">
@@ -325,7 +381,13 @@ export default function CartClient({
                                 )}
                                 <div className="flex items-center justify-between">
                                     <span>Delivery charge</span>
-                                    <span className="font-bold text-[#005123]">FREE</span>
+                                    {deliveryCharge === 0 ? (
+                                        <span className="font-bold text-[#005123]">FREE</span>
+                                    ) : (
+                                        <span className="font-semibold text-[#181D18] tabular-nums">
+                                            ₹{deliveryCharge.toFixed(0)}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 
